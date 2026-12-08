@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+:root {
+  --bg-obsidian: #050816;
+  --bg-deep: #080e23;
+  --surface-glass: rgba(11, 18, 41, 0.72);
+  --surface-glass-strong: rgba(11, 18, 41, 0.88);
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-cyan: rgba(0, 229, 255, 0.34);
+  --accent-cyan: #00E5FF;
+  --accent-emerald: #10B981;
+  --accent-violet: #8B5CF6;
+  --danger: #F43F5E;
+}
+
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -8,10 +21,19 @@
 
 @layer base {
   html {
-    background-color: #050816;
+    background-color: var(--bg-obsidian);
     color: #f1f5f9;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: var(--bg-obsidian);
+    color: #f1f5f9;
+    letter-spacing: 0.005em;
+    overflow-x: hidden;
+    min-height: 100dvh;
   }
 
   h1, h2, h3, h4 {
@@ -19,24 +41,117 @@
     text-wrap: balance;
   }
 
-  /* Optical legibility on obsidian dark surfaces */
-  body {
-    letter-spacing: 0.005em;
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
   }
 }
 
-/* Custom subtle scrollbars for dark workspace */
+/* Obsidian Privacy Vault Ambient Backdrop */
+.vault-backdrop {
+  position: relative;
+  background-color: var(--bg-obsidian);
+  background-image:
+    radial-gradient(640px 420px at 14% 6%, rgba(0, 229, 255, 0.09), transparent 72%),
+    radial-gradient(560px 420px at 88% 12%, rgba(139, 92, 246, 0.08), transparent 72%),
+    radial-gradient(600px 440px at 52% 96%, rgba(16, 185, 129, 0.06), transparent 70%);
+}
+
+.vault-grid-layer {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 85% 70% at 50% 25%, #000 35%, transparent 100%);
+}
+
+/* Glassmorphism Surface Classes (GPU-light for smooth Android & desktop rendering) */
+.glass-card {
+  background: rgba(11, 18, 41, 0.78);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    0 12px 30px -16px rgba(2, 6, 23, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.glass-card-elevated {
+  background: rgba(11, 18, 41, 0.9);
+  border: 1px solid rgba(0, 229, 255, 0.24);
+  box-shadow:
+    0 16px 38px -18px rgba(0, 229, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-bar {
+  background: rgba(5, 8, 22, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(148, 163, 184, 0.14);
+}
+
+.vault-dropzone {
+  background:
+    radial-gradient(420px 180px at 50% 0%, rgba(0, 229, 255, 0.09), transparent 72%),
+    rgba(11, 18, 41, 0.76);
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .vault-grid-layer {
+    animation: none;
+    transform: none;
+  }
+  .animate-toast-in {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Custom Dark Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #050816;
+  background: var(--bg-obsidian);
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
-  border-radius: 3px;
+  background: rgba(51, 65, 85, 0.85);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: rgba(0, 229, 255, 0.45);
 }
