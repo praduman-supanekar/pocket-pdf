@@ -1,7 +1,7 @@
 import type { PdfInspection } from '../core/pdfEngine';
 import type { PrivacyReceipt } from '../core/privacyProof';
 
-export type NavSection = 'studio' | 'pipeline' | 'receipts' | 'metadata';
+export type NavSection = 'studio' | 'reader' | 'pipeline' | 'receipts' | 'metadata';
 
 export interface LoadedPdfFile {
   id: string;

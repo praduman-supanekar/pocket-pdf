@@ -31,8 +31,19 @@ import {
   splitPdf,
   stampVisualSignature,
 } from '../core/pdfEngine';
+import {
+  analyzeResumeAtsReadiness,
+  computePdfTextDiff,
+  computeVerhoeffCheckDigit,
+  formatExtractedTextToMarkdown,
+  isValidLuhn,
+  isValidVerhoeff,
+  scanIndianPii,
+  verifyPostRedactionClean,
+} from '../core/intelligence';
 import { runPipeline, type PipelineStep } from '../core/pipeline';
 import { computeSha256, createPrivacyReceipt } from '../core/privacyProof';
+import { packFilesToZip, unpackZipBuffer } from '../core/zipUtils';
 
 /**
  * Programmatically builds a valid RGBA PNG buffer in memory for testing imagesToPdf.
@@ -455,4 +466,169 @@ test('16. mergeWithAutoToc merges multiple PDFs and prepends a Table of Contents
   assert.equal(tocRes.entries[1].startPage, 5);
   assert.equal(tocRes.entries[2].startPage, 7);
 });
+
+test('17. scanIndianPii validates real Verhoeff Aadhaar checksums (rejecting fake 12-digit numbers), PAN, UPI, email, and Luhn cards', () => {
+  const validBase = '23456789012';
+  const validCheck = computeVerhoeffCheckDigit(validBase);
+  const validAadhaar = `${validBase}${validCheck}`;
+  const fakeCheck = String((Number(validCheck) + 1) % 10);
+  const fakeAadhaar = `${validBase}${fakeCheck}`;
+
+  assert.equal(isValidVerhoeff(validAadhaar), true);
+  assert.equal(isValidVerhoeff(fakeAadhaar), false);
+  assert.equal(isValidLuhn('4532015112830366'), true);
+  assert.equal(isValidLuhn('4532015112830367'), false);
+
+  const sampleText = [
+    `Valid Aadhaar: ${validAadhaar.slice(0, 4)} ${validAadhaar.slice(4, 8)} ${validAadhaar.slice(8, 12)}`,
+    `Fake Aadhaar: ${fakeAadhaar.slice(0, 4)} ${fakeAadhaar.slice(4, 8)} ${fakeAadhaar.slice(8, 12)}`,
+    'PAN: ABCDE1234F',
+    'IFSC: SBIN0001234',
+    'UPI: vendor.pay@okhdfcbank',
+    'Email: engineer@example.com',
+    'Phone: +91 9876543210',
+    'Card: 4532 0151 1283 0366',
+    'Fake Card: 4532 0151 1283 0367',
+  ].join('\n');
+
+  const scan = scanIndianPii(sampleText);
+
+  assert.equal(scan.countsByType.aadhaar, 1, 'Only Verhoeff-valid Aadhaar must match');
+  assert.equal(scan.countsByType.pan, 1);
+  assert.equal(scan.countsByType.ifsc, 1);
+  assert.equal(scan.countsByType.upi, 1);
+  assert.equal(scan.countsByType.email, 1);
+  assert.equal(scan.countsByType.indian_mobile, 1);
+  assert.equal(scan.countsByType.credit_card, 1, 'Only Luhn-valid card must match');
+  assert.ok(scan.riskScore >= 80);
+  assert.ok(scan.maskedPreview.includes(`XXXX XXXX ${validAadhaar.slice(-4)}`));
+  assert.ok(!scan.maskedPreview.includes(validAadhaar.slice(0, 8)));
+});
+
+test('18. analyzeResumeAtsReadiness flags image-only scanned PDFs, oversized files, and hidden metadata accurately', () => {
+  const scannedReport = analyzeResumeAtsReadiness({
+    text: '   ',
+    pageCount: 2,
+    byteSize: 3.4 * 1024 * 1024, // 3.4 MB (oversized)
+    metadata: { author: 'Scanner User', creator: 'Adobe Scan' },
+  });
+
+  assert.equal(scannedReport.isImageOnlyScan, true);
+  assert.ok(scannedReport.score < 40);
+  assert.equal(scannedReport.checks.find((c) => c.id === 'selectable-text')?.passed, false);
+  assert.equal(scannedReport.checks.find((c) => c.id === 'file-size')?.passed, false);
+  assert.equal(scannedReport.checks.find((c) => c.id === 'metadata-hygiene')?.passed, false);
+  assert.ok(scannedReport.recommendations.length >= 3);
+
+  const cleanResumeText = [
+    'Praduman Supanekar | engineer@example.com | +91 9876543210',
+    'Summary: Privacy-first systems engineer specializing in TypeScript and offline PWAs.',
+    'Experience: Built PocketPDF pure-JS document engine serving mobile and Termux ARM64 users.',
+    'Education: B.Tech Computer Science and Engineering.',
+    'Skills: TypeScript, React, Node.js, Cryptography, WebAssembly, Offline PWA.',
+    'Projects: Zero-upload PDF toolkit with deterministic SHA-256 verification receipts.',
+  ].join('\n');
+
+  const cleanReport = analyzeResumeAtsReadiness({
+    text: cleanResumeText,
+    pageCount: 1,
+    byteSize: 180 * 1024,
+    metadata: {},
+  });
+
+  assert.equal(cleanReport.isImageOnlyScan, false);
+  assert.equal(cleanReport.score, 100);
+  assert.equal(cleanReport.grade, 'Excellent');
+});
+
+test('19. computePdfTextDiff detects added/removed lines and highlights altered currency/number amounts', () => {
+  const docA = [
+    'Consulting Agreement — Clause 4',
+    'Monthly Retainer: Rs. 45,000.00',
+    'Applicable Tax Rate: 18%',
+    'Notice Period: 30 days',
+  ].join('\n');
+
+  const docB = [
+    'Consulting Agreement — Clause 4',
+    'Monthly Retainer: Rs. 54,000.00',
+    'Applicable Tax Rate: 28%',
+    'Notice Period: 30 days',
+    'Late Penalty Clause Added.',
+  ].join('\n');
+
+  const diff = computePdfTextDiff(docA, docB);
+
+  assert.equal(diff.unchangedCount, 2);
+  assert.equal(diff.removedCount, 2);
+  assert.equal(diff.addedCount, 3);
+  assert.ok(diff.similarityPercent > 0 && diff.similarityPercent < 100);
+  assert.equal(diff.numericChanges.length, 2);
+  assert.equal(diff.numericChanges[0].removedAmount, 'Rs. 45,000.00');
+  assert.equal(diff.numericChanges[0].addedAmount, 'Rs. 54,000.00');
+  assert.equal(diff.numericChanges[1].removedAmount, '18%');
+  assert.equal(diff.numericChanges[1].addedAmount, '28%');
+});
+
+test('20. formatExtractedTextToMarkdown converts spatial lines with font sizes into clean Markdown headings', () => {
+  const md = formatExtractedTextToMarkdown([
+    {
+      pageNumber: 1,
+      lines: [
+        { text: 'PocketPDF Security Whitepaper', fontSize: 22 },
+        { text: 'Executive Overview', fontSize: 16 },
+        { text: 'All processing runs locally inside device memory.', fontSize: 11 },
+        { text: '• Zero network uploads during editing', fontSize: 11 },
+        { text: '• Deterministic SHA-256 receipts', fontSize: 11 },
+      ],
+    },
+    {
+      pageNumber: 2,
+      lines: [
+        { text: 'Appendix A', fontSize: 16 },
+        { text: 'Verified across Android Chrome and Termux ARM64.', fontSize: 11 },
+      ],
+    },
+  ]);
+
+  assert.ok(md.includes('# PocketPDF Security Whitepaper'));
+  assert.ok(md.includes('## Executive Overview'));
+  assert.ok(md.includes('- Zero network uploads during editing'));
+  assert.ok(md.includes('---'));
+  assert.ok(md.includes('## Appendix A'));
+});
+
+test('21. verifyPostRedactionClean proves 0 leaked strings after redaction and fails if any redacted term survives', () => {
+  const cleanText = 'Verified client summary.\nAll sensitive IDs were rasterized and removed.';
+  const cleanCheck = verifyPostRedactionClean(cleanText, ['ABCDE1234F', '2345 6789 0123']);
+  assert.equal(cleanCheck.clean, true);
+  assert.equal(cleanCheck.checkedCount, 2);
+  assert.equal(cleanCheck.leakedTerms.length, 0);
+
+  const leakyText = 'Client PAN is ABCDE1234F and hidden Aadhaar 2345-6789-0123 remains.';
+  const leakyCheck = verifyPostRedactionClean(leakyText, ['ABCDE1234F', '2345 6789 0123']);
+  assert.equal(leakyCheck.clean, false);
+  assert.equal(leakyCheck.leakedTerms.length, 2);
+});
+
+test('22. fflate batch ZIP packaging packs multiple generated PDFs cleanly into a valid non-empty ZIP buffer', async () => {
+  const pdf1 = await createSamplePdf('brief', 2);
+  const pdf2 = await createSamplePdf('appendix', 1);
+
+  const zipBytes = packFilesToZip([
+    { name: 'brief.pdf', bytes: pdf1 },
+    { name: 'appendix.pdf', bytes: pdf2 },
+  ]);
+
+  assert.ok(zipBytes.byteLength > 0);
+  // Standard ZIP local file header magic bytes: PK\x03\x04
+  assert.equal(zipBytes[0], 0x50);
+  assert.equal(zipBytes[1], 0x4b);
+
+  const unpacked = unpackZipBuffer(zipBytes);
+  assert.deepEqual(Object.keys(unpacked).sort(), ['appendix.pdf', 'brief.pdf']);
+  assert.equal(await computeSha256(unpacked['brief.pdf']), await computeSha256(pdf1));
+  assert.equal(await computeSha256(unpacked['appendix.pdf']), await computeSha256(pdf2));
+});
+
 

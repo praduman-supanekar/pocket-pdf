@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LayoutShell } from './components/LayoutShell';
 import { MetadataInspectorView } from './components/MetadataInspectorView';
+import { PdfViewer } from './components/PdfViewer';
 import { PipelineBuilder } from './components/PipelineBuilder';
 import { PrivacyReceiptsView } from './components/PrivacyReceiptsView';
 import { ToolsWorkbench } from './components/ToolsWorkbench';
@@ -167,6 +168,35 @@ export default function App() {
     [notify]
   );
 
+  const handleLoadCustomDemoPdfs = useCallback(
+    async (items: Array<{ name: string; bytes: Uint8Array; isDemo: boolean }>) => {
+      const prepared: LoadedPdfFile[] = [];
+      for (const item of items) {
+        const [inspection, sha256] = await Promise.all([
+          inspectPdf(item.bytes),
+          computeSha256(item.bytes),
+        ]);
+        prepared.push({
+          id: `demo-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: item.name,
+          bytes: item.bytes,
+          sha256,
+          inspection,
+          isDemo: item.isDemo,
+        });
+      }
+      if (prepared.length > 0) {
+        setFiles(prepared);
+        notify(
+          'success',
+          prepared.length === 1 ? 'Demo PDF Loaded' : `${prepared.length} Demo PDFs Loaded`,
+          'Generated 100% locally in memory for instant offline testing.'
+        );
+      }
+    },
+    [notify]
+  );
+
   const handleRemoveFile = useCallback((id: string) => {
     setFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
@@ -237,11 +267,22 @@ export default function App() {
             loadingDemo={loadingDemo}
             onAddFiles={handleAddFiles}
             onLoadDemo={handleLoadDemo}
+            onLoadCustomDemoPdfs={handleLoadCustomDemoPdfs}
             onRemoveFile={handleRemoveFile}
             onMoveFile={handleMoveFile}
             onRequestClearSession={() => setConfirmClearFilesOpen(true)}
             onChainOutput={handleChainOutput}
             onRecordReceipt={handleRecordReceipt}
+            onNotify={notify}
+          />
+        )}
+
+        {activeSection === 'reader' && (
+          <PdfViewer
+            files={files}
+            loadingDemo={loadingDemo}
+            onAddFiles={handleAddFiles}
+            onLoadDemo={handleLoadDemo}
             onNotify={notify}
           />
         )}

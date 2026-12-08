@@ -1,18 +1,31 @@
 import type { ImageInput } from '../core/pdfEngine';
 
-export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
-  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const blob = new Blob([copy.buffer], { type: 'application/pdf' });
+export function triggerFileDownload(
+  data: Uint8Array | string,
+  filename: string,
+  mimeType: string
+): void {
+  const blob =
+    typeof data === 'string'
+      ? new Blob([data], { type: mimeType })
+      : (() => {
+          const copy = new Uint8Array(data.byteLength);
+          copy.set(data);
+          return new Blob([copy.buffer], { type: mimeType });
+        })();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = safeName;
+  anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  triggerFileDownload(bytes, safeName, 'application/pdf');
 }
 
 /**

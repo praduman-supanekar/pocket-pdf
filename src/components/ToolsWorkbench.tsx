@@ -54,6 +54,7 @@ import { HeroDropzone } from './HeroDropzone';
 import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
 import { SplitSizeResults } from './SplitSizeResults';
 import { ToolsV2Panels } from './ToolsV2Panels';
+import { ToolsV25Panels } from './ToolsV25Panels';
 import {
   TOOLS,
   TOOL_CATEGORIES,
@@ -73,6 +74,7 @@ interface ToolsWorkbenchProps {
   loadingDemo: boolean;
   onAddFiles: (fileList: FileList) => void;
   onLoadDemo: (addSecond?: boolean) => void;
+  onLoadCustomDemoPdfs: (items: Array<{ name: string; bytes: Uint8Array; isDemo: boolean }>) => Promise<void>;
   onRemoveFile: (id: string) => void;
   onMoveFile: (index: number, direction: -1 | 1) => void;
   onRequestClearSession: () => void;
@@ -113,6 +115,7 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   loadingDemo,
   onAddFiles,
   onLoadDemo,
+  onLoadCustomDemoPdfs,
   onRemoveFile,
   onMoveFile,
   onRequestClearSession,
@@ -710,6 +713,9 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
             }).`,
           ];
           break;
+        }
+        default: {
+          return;
         }
       }
 
@@ -1514,7 +1520,20 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               }}
             />
 
-            {error && (
+            {/* V2.5 Self-Managed Intelligence, Conversion & True Redaction Panels */}
+            {activeTool.selfManagedPanel && (
+              <ToolsV25Panels
+                activeToolId={activeToolId}
+                files={files}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {!activeTool.selfManagedPanel && error && (
               <div
                 role="alert"
                 className="rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 text-sm text-rose-200 flex items-start gap-2.5"
@@ -1524,21 +1543,23 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               </div>
             )}
 
-            <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80">
-              <span className="text-xs text-slate-400">
-                Deterministic local <span className="font-mono">pdf-lib</span> execution
-              </span>
-              <ActionButton
-                variant={activeToolId === 'delete' ? 'danger' : 'primary'}
-                size="lg"
-                loading={running}
-                loadingLabel="Processing Locally..."
-                icon={<Play className="w-4 h-4 fill-current" />}
-                onClick={handleRunClick}
-              >
-                Run {activeTool.name}
-              </ActionButton>
-            </div>
+            {!activeTool.selfManagedPanel && (
+              <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80">
+                <span className="text-xs text-slate-400">
+                  Deterministic local <span className="font-mono">pdf-lib</span> execution
+                </span>
+                <ActionButton
+                  variant={activeToolId === 'delete' ? 'danger' : 'primary'}
+                  size="lg"
+                  loading={running}
+                  loadingLabel="Processing Locally..."
+                  icon={<Play className="w-4 h-4 fill-current" />}
+                  onClick={handleRunClick}
+                >
+                  Run {activeTool.name}
+                </ActionButton>
+              </div>
+            )}
           </GlassCard>
 
           {/* Multi-chunk Split by Max Size Output */}

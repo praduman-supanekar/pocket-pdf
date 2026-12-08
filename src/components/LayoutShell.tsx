@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BookOpen,
   FileSearch,
   Layers,
   PanelLeftClose,
@@ -33,6 +34,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'studio', label: 'Tool Studio', mobileLabel: 'Studio', icon: Wrench },
+  { id: 'reader', label: 'PDF Reader', mobileLabel: 'Reader', icon: BookOpen },
   { id: 'pipeline', label: 'Batch Pipeline', mobileLabel: 'Pipeline', icon: Layers },
   { id: 'receipts', label: 'Privacy Receipts', mobileLabel: 'Receipts', icon: ShieldCheck },
   { id: 'metadata', label: 'Metadata Inspector', mobileLabel: 'Metadata', icon: FileSearch },
@@ -140,7 +142,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 type="search"
                 value={toolFilter}
                 onChange={(e) => handleSearchInput(e.target.value)}
-                placeholder="Filter 22 tools..."
+                placeholder="Filter 28 tools..."
                 aria-label="Filter PDF tools"
                 className="w-full min-h-[40px] rounded-xl border border-slate-700/80 bg-[#0b1229]/85 pl-9 pr-8 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none transition-colors"
               />
@@ -267,7 +269,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800/90 glass-bar px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))]"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1">
+        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;

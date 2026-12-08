@@ -2,15 +2,21 @@ import React from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  Columns2,
   Combine,
   Crop,
   Eraser,
+  EyeOff,
+  FileCode2,
+  FileDiff,
   FileImage,
   FileSpreadsheet,
   FileText,
+  Gauge,
   Grid2x2,
-  Hash,
   HardDriveDownload,
+  Hash,
+  Images,
   Layers,
   ListOrdered,
   Maximize2,
@@ -21,7 +27,7 @@ import {
   ShieldAlert,
   Stamp,
   Type,
-  Columns2,
+  UserCheck,
 } from 'lucide-react';
 
 export type ToolId =
@@ -34,21 +40,27 @@ export type ToolId =
   | 'splitBySize'
   | 'splitSpreads'
   | 'autoTocMerge'
+  | 'resizePages'
+  | 'cropPages'
+  | 'nUpLayout'
+  | 'booklet'
   | 'watermark'
   | 'pageNumbers'
   | 'headersFooters'
   | 'batesNumbering'
   | 'visualSign'
-  | 'imagesToPdf'
   | 'acroForm'
-  | 'resizePages'
-  | 'cropPages'
-  | 'nUpLayout'
-  | 'booklet'
+  | 'imagesToPdf'
+  | 'pdfToImages'
+  | 'pdfToMarkdown'
+  | 'targetCompress'
+  | 'piiRedactor'
+  | 'resumeAts'
+  | 'pdfTextDiff'
   | 'scrubMetadata'
   | 'optimize';
 
-export type ToolCategoryId = 'all' | 'organize' | 'edit' | 'forms';
+export type ToolCategoryId = 'all' | 'pages' | 'edit' | 'convert' | 'privacy';
 
 export interface ToolCategoryDef {
   id: ToolCategoryId;
@@ -63,24 +75,26 @@ export interface ToolDefinition {
   categoryLabel: string;
   description: string;
   multiFile?: boolean;
+  selfManagedPanel?: boolean;
   icon: React.ComponentType<{ className?: string }>;
 }
 
 export const TOOL_CATEGORIES: ToolCategoryDef[] = [
-  { id: 'all', label: 'All (22)' },
-  { id: 'organize', label: 'Organize & Pages' },
+  { id: 'all', label: 'All (28)' },
+  { id: 'pages', label: 'Pages' },
   { id: 'edit', label: 'Edit & Sign' },
-  { id: 'forms', label: 'Forms & Presets' },
+  { id: 'convert', label: 'Convert' },
+  { id: 'privacy', label: 'Privacy & ATS' },
 ];
 
 export const TOOLS: ToolDefinition[] = [
-  // Organize & Pages (9)
+  // Pages (13)
   {
     id: 'merge',
     name: 'Merge PDFs',
     pillLabel: 'Merge',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description: 'Combine multiple PDF documents in your exact chosen order.',
     multiFile: true,
     icon: Combine,
@@ -89,8 +103,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'autoTocMerge',
     name: 'Auto-TOC Merge',
     pillLabel: 'Auto-TOC Merge',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description:
       'Merge multiple PDFs and prepend a generated Table of Contents page listing each title and starting page.',
     multiFile: true,
@@ -100,8 +114,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'split',
     name: 'Split & Extract',
     pillLabel: 'Split',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description: 'Extract exact page ranges such as "1-3, 5, 7-9" into a new PDF.',
     icon: Scissors,
   },
@@ -109,8 +123,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'splitBySize',
     name: 'Split by Max Size',
     pillLabel: 'Split by Size',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description:
       'Split large PDFs into sequential chunks strictly under a target byte limit (e.g. 200 KB or 2 MB for upload portals).',
     icon: HardDriveDownload,
@@ -119,8 +133,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'splitSpreads',
     name: 'Split Book Spreads',
     pillLabel: 'Split Spreads',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description:
       'Slice wide dual-page book spreads vertically down the center into mobile-readable single pages.',
     icon: Columns2,
@@ -129,8 +143,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'interleave',
     name: 'Interleave Scanner Stacks',
     pillLabel: 'Interleave',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description:
       'Alternate front-side and back-side PDF stacks into proper reading order (supports reversed back stacks).',
     multiFile: true,
@@ -140,8 +154,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'rotate',
     name: 'Rotate Pages',
     pillLabel: 'Rotate',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description: 'Rotate all or selected pages clockwise by 90°, 180°, or 270°.',
     icon: RotateCw,
   },
@@ -149,8 +163,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'delete',
     name: 'Delete Pages',
     pillLabel: 'Delete',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description: 'Select unwanted pages to remove cleanly from your PDF.',
     icon: Eraser,
   },
@@ -158,10 +172,47 @@ export const TOOLS: ToolDefinition[] = [
     id: 'reorder',
     name: 'Reorder Pages',
     pillLabel: 'Reorder',
-    category: 'organize',
-    categoryLabel: 'Organize & Pages',
+    category: 'pages',
+    categoryLabel: 'Pages',
     description: 'Rearrange page sequence arbitrarily without re-encoding content.',
     icon: ArrowLeft,
+  },
+  {
+    id: 'resizePages',
+    name: 'Resize Pages',
+    pillLabel: 'Resize',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description: 'Standardize all pages to A4, US Letter, US Legal, or A5 with centered scaling.',
+    icon: Maximize2,
+  },
+  {
+    id: 'cropPages',
+    name: 'Crop Margins',
+    pillLabel: 'Crop',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description: 'Trim top, right, bottom, and left page margins cleanly in PDF points (72 pt = 1 in).',
+    icon: Crop,
+  },
+  {
+    id: 'nUpLayout',
+    name: 'N-Up Slide Sheets',
+    pillLabel: 'N-Up (2/4)',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description: 'Tile 2 or 4 pages per A4 sheet for compact lecture slide and handout printing.',
+    icon: Grid2x2,
+  },
+  {
+    id: 'booklet',
+    name: 'Booklet Imposition',
+    pillLabel: 'Booklet',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Pad to a multiple of 4 and pair pages onto landscape A4 sheets ready for saddle-stitch folding.',
+    icon: BookOpen,
   },
 
   // Edit & Sign (6)
@@ -214,69 +265,101 @@ export const TOOLS: ToolDefinition[] = [
     icon: ListOrdered,
   },
   {
-    id: 'imagesToPdf',
-    name: 'Images to PDF',
-    pillLabel: 'Images → PDF',
-    category: 'edit',
-    categoryLabel: 'Edit & Sign',
-    description: 'Convert PNG or JPEG images into a cleanly fitted multi-page A4 PDF.',
-    icon: FileImage,
-  },
-
-  // Forms & Presets (7)
-  {
     id: 'acroForm',
     name: 'AcroForm Inspector & Filler',
     pillLabel: 'AcroForm Fill',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
     description:
       'Inspect interactive PDF text and checkbox fields, fill values locally, and optionally flatten permanently.',
     icon: FileSpreadsheet,
   },
+
+  // Convert (4)
   {
-    id: 'resizePages',
-    name: 'Resize Pages',
-    pillLabel: 'Resize',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
-    description: 'Standardize all pages to A4, US Letter, US Legal, or A5 with centered scaling.',
-    icon: Maximize2,
+    id: 'imagesToPdf',
+    name: 'Images to PDF',
+    pillLabel: 'Images → PDF',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description: 'Convert PNG or JPEG images into a cleanly fitted multi-page A4 PDF.',
+    icon: FileImage,
   },
   {
-    id: 'cropPages',
-    name: 'Crop Margins',
-    pillLabel: 'Crop',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
-    description: 'Trim top, right, bottom, and left page margins cleanly in PDF points (72 pt = 1 in).',
-    icon: Crop,
-  },
-  {
-    id: 'nUpLayout',
-    name: 'N-Up Slide Sheets',
-    pillLabel: 'N-Up (2/4)',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
-    description: 'Tile 2 or 4 pages per A4 sheet for compact lecture slide and handout printing.',
-    icon: Grid2x2,
-  },
-  {
-    id: 'booklet',
-    name: 'Booklet Imposition',
-    pillLabel: 'Booklet',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
+    id: 'pdfToImages',
+    name: 'PDF → Images & ZIP',
+    pillLabel: 'PDF → Images ZIP',
+    category: 'convert',
+    categoryLabel: 'Convert',
     description:
-      'Pad to a multiple of 4 and pair pages onto landscape A4 sheets ready for saddle-stitch folding.',
-    icon: BookOpen,
+      'Render PDF pages to PNG, JPEG, or WebP offline via lazy PDF.js and download all pages as an fflate ZIP.',
+    selfManagedPanel: true,
+    icon: Images,
+  },
+  {
+    id: 'pdfToMarkdown',
+    name: 'PDF → TXT & Markdown',
+    pillLabel: 'PDF → Markdown',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Extract spatial PDF text locally and convert font-scaled headings into clean Markdown (.md) or plain text (.txt).',
+    selfManagedPanel: true,
+    icon: FileCode2,
+  },
+  {
+    id: 'targetCompress',
+    name: 'Target Size Compressor',
+    pillLabel: 'Target Compress',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Binary-search JPEG quality and DPI scale to hit strict portal limits (<200 KB, <500 KB, <1 MB, <2 MB).',
+    selfManagedPanel: true,
+    icon: Gauge,
+  },
+
+  // Privacy & ATS (5)
+  {
+    id: 'piiRedactor',
+    name: 'Indian PII & True Redact',
+    pillLabel: 'PII & Redact',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Detect Verhoeff-validated Aadhaar, PAN, IFSC, UPI, Mobile, Email & Luhn Cards, then burn true rasterized redactions with 0-leak verification.',
+    selfManagedPanel: true,
+    icon: EyeOff,
+  },
+  {
+    id: 'resumeAts',
+    name: 'Resume ATS Readiness',
+    pillLabel: 'Resume ATS',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Audit selectable text ratio (catches image-only scans), portal size limits, contact info, and metadata leaks (0–100 score).',
+    selfManagedPanel: true,
+    icon: UserCheck,
+  },
+  {
+    id: 'pdfTextDiff',
+    name: 'PDF Text & Amount Diff',
+    pillLabel: 'PDF Diff',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Compare two PDF documents line-by-line locally and highlight altered currency and numeric invoice amounts.',
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FileDiff,
   },
   {
     id: 'scrubMetadata',
     name: 'Scrub Metadata',
     pillLabel: 'Scrub Metadata',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
     description:
       'Audit and completely strip hidden Title, Author, Creator, Keywords, and timestamps.',
     icon: ShieldAlert,
@@ -285,8 +368,8 @@ export const TOOLS: ToolDefinition[] = [
     id: 'optimize',
     name: 'Optimize PDF',
     pillLabel: 'Optimize',
-    category: 'forms',
-    categoryLabel: 'Forms & Presets',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
     description:
       'Repack PDF structures with compressed object streams and report exact byte savings.',
     icon: Minimize2,
