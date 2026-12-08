@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="100%" role="img" aria-label="PocketPDF — 100% Offline Zero-Upload PDF Swiss Army Knife">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050816" />
+      <stop offset="50%" stop-color="#0b1229" />
+      <stop offset="100%" stop-color="#050816" />
+    </linearGradient>
+
+    <linearGradient id="border-flow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.25">
+        <animate attributeName="stop-opacity" values="0.2;0.85;0.2" dur="5s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="50%" stop-color="#10b981" stop-opacity="0.85">
+        <animate attributeName="stop-opacity" values="0.85;0.3;0.85" dur="5s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.25">
+        <animate attributeName="stop-opacity" values="0.2;0.85;0.2" dur="5s" repeatCount="indefinite" />
+      </stop>
+    </linearGradient>
+
+    <linearGradient id="title-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="55%" stop-color="#e0f2fe" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+
+    <radialGradient id="cyan-aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.28" />
+      <stop offset="65%" stop-color="#06b6d4" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="emerald-aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22" />
+      <stop offset="65%" stop-color="#10b981" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="scan-beam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+      <stop offset="50%" stop-color="#22d3ee" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </linearGradient>
+
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.8" stroke-opacity="0.45" />
+    </pattern>
+
+    <clipPath id="card-clip">
+      <rect x="4" y="4" width="1192" height="312" rx="20" />
+    </clipPath>
+  </defs>
+
+  <!-- Main Obsidian Frame -->
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="1200" height="320" fill="url(#bg-grad)" />
+    <rect x="0" y="0" width="1200" height="320" fill="url(#grid)" />
+
+    <!-- Subtle Animated Ambient Glows -->
+    <circle cx="280" cy="145" r="240" fill="url(#cyan-aura)">
+      <animate attributeName="cx" values="260;330;260" dur="9s" repeatCount="indefinite" />
+      <animate attributeName="opacity" values="0.75;1;0.75" dur="6s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="940" cy="190" r="230" fill="url(#emerald-aura)">
+      <animate attributeName="cx" values="950;880;950" dur="10s" repeatCount="indefinite" />
+      <animate attributeName="opacity" values="0.7;1;0.7" dur="7s" repeatCount="indefinite" />
+    </circle>
+
+    <!-- Top & Bottom Animated Telemetry Sweep Lines -->
+    <rect x="-320" y="4" width="320" height="2.5" fill="url(#scan-beam)">
+      <animate attributeName="x" values="-320;1240" dur="5.5s" repeatCount="indefinite" />
+    </rect>
+    <rect x="1240" y="313.5" width="320" height="2.5" fill="url(#scan-beam)">
+      <animate attributeName="x" values="1240;-320" dur="6.5s" repeatCount="indefinite" />
+    </rect>
+
+    <!-- Corner Precision Brackets -->
+    <path d="M 28 44 L 28 28 L 44 28" fill="none" stroke="#06b6d4" stroke-width="2" stroke-opacity="0.7" />
+    <path d="M 1156 28 L 1172 28 L 1172 44" fill="none" stroke="#06b6d4" stroke-width="2" stroke-opacity="0.7" />
+    <path d="M 28 276 L 28 292 L 44 292" fill="none" stroke="#10b981" stroke-width="2" stroke-opacity="0.7" />
+    <path d="M 1156 292 L 1172 292 L 1172 276" fill="none" stroke="#10b981" stroke-width="2" stroke-opacity="0.7" />
+  </g>
+
+  <!-- Outer Hairline Border -->
+  <rect x="4" y="4" width="1192" height="312" rx="20" fill="none" stroke="url(#border-flow)" stroke-width="1.5" />
+
+  <!-- Emblem: Document + Verified Local Shield -->
+  <g transform="translate(558, 42)">
+    <rect x="0" y="0" width="84" height="84" rx="18" fill="#0f172a" stroke="#06b6d4" stroke-width="2" stroke-opacity="0.8" />
+    <path d="M 25 18 H 49 L 60 29 V 64 A 4 4 0 0 1 56 68 H 25 A 4 4 0 0 1 21 64 V 22 A 4 4 0 0 1 25 18 Z" fill="#050816" stroke="#22d3ee" stroke-width="2.5" stroke-linejoin="round" />
+    <path d="M 49 18 V 28 A 2 2 0 0 0 51 30 H 60" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linejoin="round" />
+    <line x1="29" y1="42" x2="49" y2="42" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round" />
+    <line x1="29" y1="51" x2="43" y2="51" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="58" cy="59" r="13" fill="#050816" stroke="#10b981" stroke-width="2.5">
+      <animate attributeName="stroke-opacity" values="0.7;1;0.7" dur="3s" repeatCount="indefinite" />
+    </circle>
+    <path d="M 52.5 59 L 56.5 63 L 64 55" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Brand Wordmark -->
+  <text
+    x="600"
+    y="186"
+    text-anchor="middle"
+    fill="url(#title-grad)"
+    font-family="'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="56"
+    font-weight="700"
+    letter-spacing="6"
+  >
+    POCKETPDF
+  </text>
+
+  <!-- Primary Tagline -->
+  <text
+    x="600"
+    y="228"
+    text-anchor="middle"
+    fill="#cbd5e1"
+    font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, monospace"
+    font-size="14.5"
+    font-weight="600"
+    letter-spacing="1.6"
+  >
+    100% OFFLINE ZERO-UPLOAD PDF SWISS ARMY KNIFE · ZERO DOCKER · ANDROID PWA &amp; TERMUX CLI
+  </text>
+
+  <!-- Subtle Proof Caption -->
+  <text
+    x="600"
+    y="264"
+    text-anchor="middle"
+    fill="#38bdf8"
+    font-family="'JetBrains Mono', 'SFMono-Regular', ui-monospace, monospace"
+    font-size="12"
+    letter-spacing="1.4"
+    opacity="0.9"
+  >
+    PURE JS/TS PDF-LIB ENGINE · ATOMIC BATCH PIPELINES · SHA-256 LOCAL PRIVACY RECEIPT · ₹0 HOSTING
+  </text>
+</svg>
