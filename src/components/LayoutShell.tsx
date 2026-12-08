@@ -140,7 +140,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 type="search"
                 value={toolFilter}
                 onChange={(e) => handleSearchInput(e.target.value)}
-                placeholder="Filter 10 tools..."
+                placeholder="Filter 22 tools..."
                 aria-label="Filter PDF tools"
                 className="w-full min-h-[40px] rounded-xl border border-slate-700/80 bg-[#0b1229]/85 pl-9 pr-8 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none transition-colors"
               />

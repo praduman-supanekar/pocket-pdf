@@ -661,3 +661,6 @@ export async function createSamplePdf(
 
   return doc.save({ useObjectStreams: false });
 }
+
+export * from './pdfEngineV2';
+

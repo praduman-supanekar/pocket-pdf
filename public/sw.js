@@ -1,4 +1,5 @@
-const CACHE_NAME = 'pocketpdf-offline-v2';
+const CACHE_NAME = 'pocketpdf-offline-v3';
+const SHARE_INBOX_CACHE = 'pocketpdf-share-inbox';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -24,7 +25,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== SHARE_INBOX_CACHE)
+            .map((key) => caches.delete(key))
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -32,10 +37,55 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Handle Android Web Share Target POST locally without any network upload
+  if (request.method === 'POST' && url.searchParams.get('share-target') === '1') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const sharedFiles = formData.getAll('pdfs');
+          const inbox = await caches.open(SHARE_INBOX_CACHE);
+          const manifestEntries = [];
+
+          let idx = 0;
+          for (const entry of sharedFiles) {
+            if (entry && typeof entry.arrayBuffer === 'function') {
+              const key = `./__shared_pdf_${Date.now()}_${idx}`;
+              const safeName = entry.name || `shared-document-${idx + 1}.pdf`;
+              const buf = await entry.arrayBuffer();
+              await inbox.put(
+                key,
+                new Response(buf, {
+                  headers: {
+                    'Content-Type': 'application/pdf',
+                    'X-PocketPDF-Filename': encodeURIComponent(safeName),
+                  },
+                })
+              );
+              manifestEntries.push(key);
+              idx += 1;
+            }
+          }
+
+          await inbox.put(
+            './__shared_manifest__',
+            new Response(JSON.stringify(manifestEntries), {
+              headers: { 'Content-Type': 'application/json' },
+            })
+          );
+        } catch {
+          // Proceed safely to app entry even if share payload could not be parsed
+        }
+        return Response.redirect('./?shared=1', 303);
+      })()
+    );
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

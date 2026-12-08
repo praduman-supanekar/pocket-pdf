@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LayoutShell } from './components/LayoutShell';
 import { MetadataInspectorView } from './components/MetadataInspectorView';
 import { PipelineBuilder } from './components/PipelineBuilder';
@@ -78,6 +78,63 @@ export default function App() {
     },
     [notify]
   );
+
+  // Receive PDFs shared into PocketPDF via Android Web Share Target
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared') !== '1') return;
+
+    void (async () => {
+      try {
+        const inbox = await caches.open('pocketpdf-share-inbox');
+        const manifestRes = await inbox.match('./__shared_manifest__');
+        if (!manifestRes) return;
+        const keys = (await manifestRes.json()) as string[];
+        const imported: LoadedPdfFile[] = [];
+
+        for (const key of keys) {
+          const fileRes = await inbox.match(key);
+          if (!fileRes) continue;
+          const rawName = fileRes.headers.get('X-PocketPDF-Filename');
+          const name = rawName ? decodeURIComponent(rawName) : 'shared-document.pdf';
+          const bytes = new Uint8Array(await fileRes.arrayBuffer());
+          try {
+            const [inspection, sha256] = await Promise.all([
+              inspectPdf(bytes),
+              computeSha256(bytes),
+            ]);
+            imported.push({
+              id: `shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              bytes,
+              sha256,
+              inspection,
+              isDemo: false,
+            });
+          } catch {
+            // Skip unreadable shared entries
+          }
+          await inbox.delete(key);
+        }
+
+        await inbox.delete('./__shared_manifest__');
+        if (imported.length > 0) {
+          setFiles((prev) => [...prev, ...imported]);
+          notify(
+            'success',
+            `Received ${imported.length} Shared PDF${imported.length > 1 ? 's' : ''}`,
+            'Imported directly via Android Share Sheet · 0 bytes uploaded.'
+          );
+        }
+      } finally {
+        params.delete('shared');
+        const cleanQuery = params.toString();
+        const nextUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    })();
+  }, [notify]);
 
   const handleLoadDemo = useCallback(
     async (addSecond = false) => {

@@ -3,19 +3,33 @@ import test from 'node:test';
 import zlib from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import {
+  addBatesNumbering,
+  addHeadersAndFooters,
   addPageNumbers,
   addWatermark,
+  createBookletImposition,
+  createNUpLayout,
+  createSampleFormPdf,
   createSamplePdf,
+  cropPages,
   deletePages,
   imagesToPdf,
+  inspectAcroFormFields,
+  inspectAndFillAcroForm,
   inspectAndScrubMetadata,
   inspectPdf,
+  interleavePdfs,
   mergePdfs,
+  mergeWithAutoToc,
   optimizePdf,
   parsePageRange,
   reorderPages,
+  resizePages,
   rotatePdf,
+  splitBookSpreads,
+  splitByMaxSize,
   splitPdf,
+  stampVisualSignature,
 } from '../core/pdfEngine';
 import { runPipeline, type PipelineStep } from '../core/pipeline';
 import { computeSha256, createPrivacyReceipt } from '../core/privacyProof';
@@ -238,3 +252,207 @@ test('10. runPipeline executes multi-step recipes atomically with deterministic 
   assert.equal(directReceipt.inputSha256, result.receipt.inputSha256);
   assert.equal(directReceipt.outputSha256, result.receipt.outputSha256);
 });
+
+test('11. addHeadersAndFooters and addBatesNumbering stamp headers, footers, and sequential Bates IDs', async () => {
+  const sample = await createSamplePdf('brief', 3);
+  const baseline = (await optimizePdf(sample)).bytes;
+
+  const withHf = await addHeadersAndFooters(baseline, {
+    headerLeft: 'CONFIDENTIAL AUDIT',
+    headerRight: 'Page {page} of {total}',
+    footerLeft: 'PocketPDF Local',
+    footerRight: '{page}/{total}',
+    fontSize: 10,
+  });
+  const hfInfo = await inspectPdf(withHf);
+  assert.equal(hfInfo.pageCount, 3);
+  assert.notEqual(await computeSha256(baseline), await computeSha256(withHf));
+  await assert.rejects(() => addHeadersAndFooters(baseline, {}), /at least one/i);
+
+  const batesed = await addBatesNumbering(withHf, {
+    prefix: 'EXH-',
+    startNumber: 100,
+    digits: 6,
+    position: 'bottom-right',
+  });
+  const batesInfo = await inspectPdf(batesed);
+  assert.equal(batesInfo.pageCount, 3);
+  assert.notEqual(await computeSha256(withHf), await computeSha256(batesed));
+  assert.ok(batesed.byteLength > withHf.byteLength);
+});
+
+test('12. resizePages standardizes page sizes and cropPages trims CropBox margins accurately', async () => {
+  const sample = await createSamplePdf('brief', 2);
+
+  const letterPdf = await resizePages(sample, 'LETTER');
+  const letterInfo = await inspectPdf(letterPdf);
+  assert.equal(letterInfo.pageCount, 2);
+  assert.equal(letterInfo.pageDimensions[0].width, 612);
+  assert.equal(letterInfo.pageDimensions[0].height, 792);
+
+  const a5Pdf = await resizePages(sample, 'A5');
+  const a5Info = await inspectPdf(a5Pdf);
+  assert.equal(a5Info.pageDimensions[0].width, 420);
+  assert.equal(a5Info.pageDimensions[0].height, 595);
+
+  const cropped = await cropPages(letterPdf, { top: 40, right: 30, bottom: 40, left: 30 });
+  const croppedDoc = await PDFDocument.load(cropped, { updateMetadata: false });
+  const box = croppedDoc.getPage(0).getCropBox();
+  assert.equal(Math.round(box.x), 30);
+  assert.equal(Math.round(box.y), 40);
+  assert.equal(Math.round(box.width), 612 - 60);
+  assert.equal(Math.round(box.height), 792 - 80);
+
+  await assert.rejects(
+    () => cropPages(letterPdf, { top: 500, right: 0, bottom: 500, left: 0 }),
+    /too large/i
+  );
+});
+
+test('13. createNUpLayout, createBookletImposition, and interleavePdfs arrange pages deterministically', async () => {
+  const sample5 = await createSamplePdf('brief', 5);
+
+  const twoUp = await createNUpLayout(sample5, 2);
+  const twoUpInfo = await inspectPdf(twoUp);
+  assert.equal(twoUpInfo.pageCount, 3); // ceil(5 / 2)
+  assert.ok(twoUpInfo.pageDimensions[0].width > twoUpInfo.pageDimensions[0].height);
+
+  const fourUp = await createNUpLayout(sample5, 4);
+  const fourUpInfo = await inspectPdf(fourUp);
+  assert.equal(fourUpInfo.pageCount, 2); // ceil(5 / 4)
+  assert.ok(fourUpInfo.pageDimensions[0].height > fourUpInfo.pageDimensions[0].width);
+
+  const booklet = await createBookletImposition(sample5);
+  const bookletInfo = await inspectPdf(booklet);
+  // 5 pages padded to 8 -> 4 landscape A4 sheets
+  assert.equal(bookletInfo.pageCount, 4);
+  assert.ok(bookletInfo.pageDimensions[0].width > bookletInfo.pageDimensions[0].height);
+
+  // Interleave test with distinct page widths to prove exact ordering with reverseBack
+  const frontDoc = await PDFDocument.create();
+  frontDoc.addPage([300, 500]); // Front 1
+  frontDoc.addPage([320, 500]); // Front 2
+  const backDoc = await PDFDocument.create();
+  backDoc.addPage([420, 500]); // Back 2 (when reversed)
+  backDoc.addPage([400, 500]); // Back 1 (when reversed)
+
+  const interleaved = await interleavePdfs(await frontDoc.save(), await backDoc.save(), true);
+  const interleavedInfo = await inspectPdf(interleaved);
+  assert.equal(interleavedInfo.pageCount, 4);
+  assert.deepEqual(
+    interleavedInfo.pageDimensions.map((d) => d.width),
+    [300, 400, 320, 420]
+  );
+});
+
+test('14. splitByMaxSize honors byte ceilings and splitBookSpreads slices wide spreads into single pages', async () => {
+  const largeSample = await createSamplePdf('brief', 10);
+  const maxBytes = 6 * 1024; // 6 KB strict target per chunk
+  const chunks = await splitByMaxSize(largeSample, maxBytes);
+
+  assert.ok(chunks.length >= 2, '10-page PDF should split into multiple chunks under 6 KB');
+  let totalPagesOut = 0;
+  for (const chunk of chunks) {
+    assert.ok(
+      chunk.byteLength <= maxBytes,
+      `Chunk ${chunk.index} (${chunk.byteLength} B) exceeded limit (${maxBytes} B)`
+    );
+    assert.equal(chunk.exceedsLimit, false);
+    const info = await inspectPdf(chunk.bytes);
+    assert.equal(info.pageCount, chunk.pageCount);
+    totalPagesOut += info.pageCount;
+  }
+  assert.equal(totalPagesOut, 10);
+
+  // Create a 2-page wide dual-page spread document (1200x800)
+  const spreadDoc = await PDFDocument.create();
+  const p1 = spreadDoc.addPage([1200, 800]);
+  p1.drawText('LEFT HALF PAGE 1', { x: 80, y: 400, size: 18 });
+  p1.drawText('RIGHT HALF PAGE 2', { x: 700, y: 400, size: 18 });
+  const p2 = spreadDoc.addPage([1200, 800]);
+  p2.drawText('LEFT HALF PAGE 3', { x: 80, y: 400, size: 18 });
+  p2.drawText('RIGHT HALF PAGE 4', { x: 700, y: 400, size: 18 });
+  const spreadBytes = await spreadDoc.save();
+
+  const splitSingle = await splitBookSpreads(spreadBytes);
+  const singleInfo = await inspectPdf(splitSingle);
+  assert.equal(singleInfo.pageCount, 4);
+  for (const dim of singleInfo.pageDimensions) {
+    assert.equal(dim.width, 600);
+    assert.equal(dim.height, 800);
+  }
+});
+
+test('15. stampVisualSignature embeds PNG signatures and inspectAndFillAcroForm fills and flattens forms', async () => {
+  const sample = await createSamplePdf('brief', 2);
+  const sigPng = createTestPng(180, 60);
+
+  const signed = await stampVisualSignature(sample, {
+    signaturePngBytes: sigPng,
+    pageIndex: 1,
+    x: 360,
+    y: 72,
+    width: 160,
+    height: 54,
+  });
+  const signedInfo = await inspectPdf(signed);
+  assert.equal(signedInfo.pageCount, 2);
+  assert.notEqual(await computeSha256(sample), await computeSha256(signed));
+
+  // Real AcroForm inspection, filling, and permanent flattening
+  const demoForm = await createSampleFormPdf();
+  const fieldsBefore = await inspectAcroFormFields(demoForm);
+  assert.ok(fieldsBefore.length >= 4);
+
+  const filledUnflattened = await inspectAndFillAcroForm(
+    demoForm,
+    {
+      full_name: 'Praduman Supanekar',
+      organization: 'PocketPDF Open Source',
+      confirm_local_processing: true,
+    },
+    false
+  );
+  assert.equal(filledUnflattened.filledCount, 3);
+  assert.equal(filledUnflattened.flattened, false);
+
+  const fieldsAfterFill = await inspectAcroFormFields(filledUnflattened.bytes);
+  const nameField = fieldsAfterFill.find((f) => f.name === 'full_name');
+  const checkField = fieldsAfterFill.find((f) => f.name === 'confirm_local_processing');
+  assert.equal(nameField?.value, 'Praduman Supanekar');
+  assert.equal(checkField?.value, true);
+
+  const flattened = await inspectAndFillAcroForm(
+    demoForm,
+    {
+      full_name: 'Praduman Supanekar',
+      confirm_local_processing: true,
+    },
+    true
+  );
+  assert.equal(flattened.flattened, true);
+  const fieldsAfterFlatten = await inspectAcroFormFields(flattened.bytes);
+  assert.equal(fieldsAfterFlatten.length, 0, 'Flattened PDF should have zero remaining editable AcroForm fields');
+});
+
+test('16. mergeWithAutoToc merges multiple PDFs and prepends a Table of Contents page', async () => {
+  const docA = await createSamplePdf('brief', 3);
+  const docB = await createSamplePdf('appendix', 2);
+  const docC = await createSamplePdf('brief', 1);
+
+  const tocRes = await mergeWithAutoToc([
+    { name: 'Executive-Summary.pdf', bytes: docA },
+    { name: 'Compliance-Appendix.pdf', bytes: docB },
+    { name: 'Signoff-Sheet.pdf', bytes: docC },
+  ]);
+
+  const info = await inspectPdf(tocRes.bytes);
+  assert.equal(tocRes.tocPageCount, 1);
+  assert.equal(tocRes.totalPageCount, 7); // 1 TOC + 3 + 2 + 1
+  assert.equal(info.pageCount, 7);
+  assert.equal(tocRes.entries.length, 3);
+  assert.equal(tocRes.entries[0].startPage, 2);
+  assert.equal(tocRes.entries[1].startPage, 5);
+  assert.equal(tocRes.entries[2].startPage, 7);
+});
+

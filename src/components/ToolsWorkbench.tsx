@@ -5,36 +5,46 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Combine,
-  Eraser,
   FileImage,
-  Hash,
-  Minimize2,
   Play,
-  RotateCw,
-  Scissors,
-  ShieldAlert,
-  Stamp,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
+  addBatesNumbering,
+  addHeadersAndFooters,
   addPageNumbers,
   addWatermark,
+  createBookletImposition,
+  createNUpLayout,
+  createSampleFormPdf,
+  cropPages,
   deletePages,
   imagesToPdf,
+  inspectAcroFormFields,
+  inspectAndFillAcroForm,
   inspectAndScrubMetadata,
   inspectPdf,
+  interleavePdfs,
   mergePdfs,
+  mergeWithAutoToc,
   optimizePdf,
   parsePageRange,
   reorderPages,
+  resizePages,
   rotatePdf,
+  splitBookSpreads,
+  splitByMaxSize,
   splitPdf,
+  stampVisualSignature,
+  type AcroFormFieldInfo,
+  type BatesPosition,
   type ImageInput,
   type PageNumberPosition,
+  type PageSizePreset,
   type PdfMetadata,
   type ScrubMetadataResult,
+  type SplitBySizeChunk,
 } from '../core/pdfEngine';
 import { createPrivacyReceipt, formatBytes, type PrivacyReceipt } from '../core/privacyProof';
 import type { LoadedPdfFile, SessionReceiptEntry, ToastTone } from '../types/session';
@@ -42,118 +52,20 @@ import { createDemoPngInputs, triggerPdfDownload } from '../utils/download';
 import { ActiveFileDeck } from './ActiveFileDeck';
 import { HeroDropzone } from './HeroDropzone';
 import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
+import { SplitSizeResults } from './SplitSizeResults';
+import { ToolsV2Panels } from './ToolsV2Panels';
+import {
+  TOOLS,
+  TOOL_CATEGORIES,
+  type ToolCategoryId,
+  type ToolId,
+} from './toolRegistry';
 import { ActionButton } from './ui/ActionButton';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { GlassCard } from './ui/GlassCard';
 import { StatusBadge } from './ui/StatusBadge';
 
-export type ToolId =
-  | 'merge'
-  | 'split'
-  | 'rotate'
-  | 'delete'
-  | 'reorder'
-  | 'watermark'
-  | 'pageNumbers'
-  | 'imagesToPdf'
-  | 'scrubMetadata'
-  | 'optimize';
-
-interface ToolDefinition {
-  id: ToolId;
-  name: string;
-  pillLabel: string;
-  category: 'Organize' | 'Enhance & Convert' | 'Privacy & Optimize';
-  description: string;
-  multiFile?: boolean;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-export const TOOLS: ToolDefinition[] = [
-  {
-    id: 'merge',
-    name: 'Merge PDFs',
-    pillLabel: 'Merge',
-    category: 'Organize',
-    description: 'Combine multiple PDF documents in your exact chosen order.',
-    multiFile: true,
-    icon: Combine,
-  },
-  {
-    id: 'split',
-    name: 'Split & Extract',
-    pillLabel: 'Split',
-    category: 'Organize',
-    description: 'Extract exact page ranges such as "1-3, 5, 7-9" into a new PDF.',
-    icon: Scissors,
-  },
-  {
-    id: 'rotate',
-    name: 'Rotate Pages',
-    pillLabel: 'Rotate',
-    category: 'Organize',
-    description: 'Rotate all or selected pages clockwise by 90°, 180°, or 270°.',
-    icon: RotateCw,
-  },
-  {
-    id: 'delete',
-    name: 'Delete Pages',
-    pillLabel: 'Delete',
-    category: 'Organize',
-    description: 'Select unwanted pages to remove cleanly from your PDF.',
-    icon: Eraser,
-  },
-  {
-    id: 'reorder',
-    name: 'Reorder Pages',
-    pillLabel: 'Reorder',
-    category: 'Organize',
-    description: 'Rearrange page sequence arbitrarily without re-encoding content.',
-    icon: ArrowLeft,
-  },
-  {
-    id: 'watermark',
-    name: 'Diagonal Watermark',
-    pillLabel: 'Watermark',
-    category: 'Enhance & Convert',
-    description: 'Stamp a translucent diagonal text watermark across every page.',
-    icon: Stamp,
-  },
-  {
-    id: 'pageNumbers',
-    name: 'Page Numbers',
-    pillLabel: 'Page Numbers',
-    category: 'Enhance & Convert',
-    description: 'Stamp clean typographic page numbers (1 / N) in footer or header.',
-    icon: Hash,
-  },
-  {
-    id: 'imagesToPdf',
-    name: 'Images to PDF',
-    pillLabel: 'Images → PDF',
-    category: 'Enhance & Convert',
-    description: 'Convert PNG or JPEG images into a cleanly fitted multi-page A4 PDF.',
-    icon: FileImage,
-  },
-  {
-    id: 'scrubMetadata',
-    name: 'Scrub Metadata',
-    pillLabel: 'Scrub Metadata',
-    category: 'Privacy & Optimize',
-    description:
-      'Audit and completely strip hidden Title, Author, Creator, Keywords, and timestamps.',
-    icon: ShieldAlert,
-  },
-  {
-    id: 'optimize',
-    name: 'Optimize PDF',
-    pillLabel: 'Optimize',
-    category: 'Privacy & Optimize',
-    description:
-      'Repack PDF structures with compressed object streams and report exact byte savings.',
-    icon: Minimize2,
-  },
-];
+export { TOOLS, type ToolId } from './toolRegistry';
 
 interface ToolsWorkbenchProps {
   files: LoadedPdfFile[];
@@ -175,6 +87,13 @@ interface ToolOutputState {
   receipt: PrivacyReceipt;
   extraNotes?: string[];
   scrubResult?: ScrubMetadataResult;
+}
+
+interface SplitSizeOutputState {
+  baseName: string;
+  maxBytes: number;
+  durationMs: number;
+  chunks: SplitBySizeChunk[];
 }
 
 const METADATA_LABELS: Array<{ key: keyof PdfMetadata; label: string }> = [
@@ -201,95 +120,178 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   onRecordReceipt,
   onNotify,
 }) => {
+  const [activeCategory, setActiveCategory] = useState<ToolCategoryId>('all');
   const [activeToolId, setActiveToolId] = useState<ToolId>('watermark');
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [output, setOutput] = useState<ToolOutputState | null>(null);
+  const [splitSizeOutput, setSplitSizeOutput] = useState<SplitSizeOutputState | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  // Split state
+  // V1 Tool states
   const [splitExpr, setSplitExpr] = useState('1-2');
-
-  // Rotate state
   const [rotateDeg, setRotateDeg] = useState<90 | 180 | 270>(90);
   const [rotateScope, setRotateScope] = useState<'all' | 'range'>('all');
   const [rotateRangeExpr, setRotateRangeExpr] = useState('1');
-
-  // Delete state
   const [deleteSelected, setDeleteSelected] = useState<number[]>([]);
-
-  // Reorder state
   const [pageOrder, setPageOrder] = useState<number[]>([]);
-
-  // Watermark state
   const [wmText, setWmText] = useState('CONFIDENTIAL');
   const [wmOpacity, setWmOpacity] = useState(0.22);
   const [wmFontSize, setWmFontSize] = useState(48);
   const [wmAngle, setWmAngle] = useState(45);
-
-  // Page numbers state
   const [numPosition, setNumPosition] = useState<PageNumberPosition>('bottom-center');
   const [numFormat, setNumFormat] = useState<'page-of-total' | 'page-only' | 'dash-page'>(
     'page-of-total'
   );
   const [numFontSize, setNumFontSize] = useState(11);
   const [numStartAt, setNumStartAt] = useState(1);
-
-  // Images to PDF state
   const [images, setImages] = useState<ImageInput[]>([]);
+
+  // V2 Tool states
+  const [headerLeft, setHeaderLeft] = useState('POCKETPDF CONFIDENTIAL');
+  const [headerRight, setHeaderRight] = useState('Page {page} of {total}');
+  const [footerLeft, setFooterLeft] = useState('Processed 100% Offline');
+  const [footerRight, setFooterRight] = useState('');
+  const [hfFontSize, setHfFontSize] = useState(10);
+
+  const [batesPrefix, setBatesPrefix] = useState('EXHIBIT-');
+  const [batesStart, setBatesStart] = useState(1);
+  const [batesDigits, setBatesDigits] = useState(6);
+  const [batesPosition, setBatesPosition] = useState<BatesPosition>('bottom-right');
+
+  const [resizePreset, setResizePreset] = useState<PageSizePreset>('A4');
+
+  const [cropTop, setCropTop] = useState(36);
+  const [cropRight, setCropRight] = useState(36);
+  const [cropBottom, setCropBottom] = useState(36);
+  const [cropLeft, setCropLeft] = useState(36);
+
+  const [nUpCount, setNUpCount] = useState<2 | 4>(2);
+  const [reverseBackStack, setReverseBackStack] = useState(true);
+  const [maxSizeKb, setMaxSizeKb] = useState(200);
+
+  const [signaturePng, setSignaturePng] = useState<Uint8Array | null>(null);
+  const [sigPageIndex, setSigPageIndex] = useState(0);
+  const [sigPlacement, setSigPlacement] = useState<
+    'bottom-right' | 'bottom-left' | 'bottom-center' | 'custom'
+  >('bottom-right');
+  const [sigWidth, setSigWidth] = useState(160);
+  const [sigCustomX, setSigCustomX] = useState(360);
+  const [sigCustomY, setSigCustomY] = useState(64);
+
+  const [acroFields, setAcroFields] = useState<AcroFormFieldInfo[]>([]);
+  const [acroValues, setAcroValues] = useState<Record<string, string | boolean>>({});
+  const [acroFlatten, setAcroFlatten] = useState(false);
+  const [acroLoading, setAcroLoading] = useState(false);
+
   const imgInputRef = useRef<HTMLInputElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
 
+  const primaryFile = files[0] ?? null;
+  const totalPages = primaryFile?.inspection.pageCount ?? 0;
+
   const filteredTools = useMemo(() => {
     const q = toolFilter.trim().toLowerCase();
-    if (!q) return TOOLS;
-    return TOOLS.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        t.pillLabel.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q) ||
-        t.description.toLowerCase().includes(q)
-    );
-  }, [toolFilter]);
+    // Instant top search always searches across all 22 tools regardless of active category pill
+    if (q) {
+      return TOOLS.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.pillLabel.toLowerCase().includes(q) ||
+          t.categoryLabel.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q)
+      );
+    }
+    if (activeCategory === 'all') return TOOLS;
+    return TOOLS.filter((t) => t.category === activeCategory);
+  }, [toolFilter, activeCategory]);
 
-  // If user searches and active tool is filtered out, jump smoothly to first match
+  // If user searches or changes category and current tool is filtered out, select first match
   useEffect(() => {
     if (filteredTools.length > 0 && !filteredTools.some((t) => t.id === activeToolId)) {
       setActiveToolId(filteredTools[0].id);
       setError(null);
       setOutput(null);
+      setSplitSizeOutput(null);
     }
   }, [filteredTools, activeToolId]);
 
   useEffect(() => {
-    if (output && receiptRef.current) {
+    if ((output || splitSizeOutput) && receiptRef.current) {
       receiptRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [output]);
-
-  const activeTool = useMemo(
-    () => TOOLS.find((t) => t.id === activeToolId) ?? TOOLS[0],
-    [activeToolId]
-  );
-
-  const primaryFile = files[0] ?? null;
-  const totalPages = primaryFile?.inspection.pageCount ?? 0;
+  }, [output, splitSizeOutput]);
 
   useEffect(() => {
     if (totalPages > 0) {
       setPageOrder(Array.from({ length: totalPages }, (_, i) => i));
       setDeleteSelected([]);
       setSplitExpr(totalPages >= 2 ? `1-${Math.min(2, totalPages)}` : '1');
+      setSigPageIndex((prev) => Math.min(prev, totalPages - 1));
     } else {
       setPageOrder([]);
       setDeleteSelected([]);
+      setSigPageIndex(0);
     }
   }, [primaryFile?.id, totalPages]);
+
+  // Auto-inspect AcroForm fields when AcroForm tool is active and a PDF is loaded
+  useEffect(() => {
+    if (activeToolId !== 'acroForm' || !primaryFile) {
+      return;
+    }
+    let cancelled = false;
+    setAcroLoading(true);
+    inspectAcroFormFields(primaryFile.bytes)
+      .then((fields) => {
+        if (cancelled) return;
+        setAcroFields(fields);
+        const initial: Record<string, string | boolean> = {};
+        for (const f of fields) {
+          if (f.type === 'checkbox') {
+            initial[f.name] = Boolean(f.value);
+          } else {
+            initial[f.name] = String(f.value ?? '');
+          }
+        }
+        setAcroValues(initial);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAcroFields([]);
+          setAcroValues({});
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAcroLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeToolId, primaryFile]);
+
+  const activeTool = useMemo(
+    () => TOOLS.find((t) => t.id === activeToolId) ?? TOOLS[0],
+    [activeToolId]
+  );
 
   const handleSelectTool = (toolId: ToolId) => {
     setActiveToolId(toolId);
     setError(null);
     setOutput(null);
+    setSplitSizeOutput(null);
+  };
+
+  const handleLoadDemoFormPdf = async () => {
+    try {
+      const formBytes = await createSampleFormPdf();
+      await onChainOutput(formBytes, 'Demo-Fillable-Form.pdf');
+      setError(null);
+      setOutput(null);
+    } catch {
+      onNotify('error', 'Demo Form Failed', 'Unable to generate local demo AcroForm PDF.');
+    }
   };
 
   const handleImageUpload = async (fileList: FileList) => {
@@ -361,20 +363,64 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   const executeTool = async () => {
     setError(null);
     setOutput(null);
+    setSplitSizeOutput(null);
     setRunning(true);
     const start = performance.now();
 
     try {
+      const baseName = primaryFile
+        ? primaryFile.name.replace(/\.pdf$/i, '')
+        : 'pocketpdf-document';
+
+      // Special multi-output branch for Split by Max Size
+      if (activeToolId === 'splitBySize') {
+        if (!primaryFile) throw new Error('Load a PDF document first.');
+        const maxBytes = Math.round(maxSizeKb * 1024);
+        const chunks = await splitByMaxSize(primaryFile.bytes, maxBytes);
+        const durationMs = performance.now() - start;
+
+        setSplitSizeOutput({
+          baseName,
+          maxBytes,
+          durationMs,
+          chunks,
+        });
+
+        // Record receipt for the first chunk in session ledger
+        const firstChunk = chunks[0];
+        if (firstChunk) {
+          const receipt = await createPrivacyReceipt({
+            operation: `Split by Max Size (${chunks.length} chunks ≤ ${formatBytes(maxBytes)})`,
+            inputBuffers: [primaryFile.bytes],
+            outputBuffer: firstChunk.bytes,
+            durationMs,
+            inputPageCount: primaryFile.inspection.pageCount,
+            outputPageCount: firstChunk.pageCount,
+          });
+          onRecordReceipt({
+            id: `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            filename: `${baseName}-part-1.pdf`,
+            bytes: firstChunk.bytes,
+            receipt,
+            extraNotes: [
+              `Generated ${chunks.length} sequential chunk(s) targeting ≤ ${formatBytes(maxBytes)}.`,
+            ],
+          });
+        }
+        onNotify(
+          'success',
+          `Split into ${chunks.length} Chunk${chunks.length === 1 ? '' : 's'}`,
+          `Processed locally in ${durationMs.toFixed(1)} ms · 0 bytes uploaded.`
+        );
+        return;
+      }
+
       let resultBytes: Uint8Array;
       let filename = 'pocketpdf-output.pdf';
       let inputBuffers: Uint8Array[] = [];
       let inputPages: number | undefined;
       let extraNotes: string[] | undefined;
       let scrubResult: ScrubMetadataResult | undefined;
-
-      const baseName = primaryFile
-        ? primaryFile.name.replace(/\.pdf$/i, '')
-        : 'pocketpdf-document';
 
       switch (activeToolId) {
         case 'merge': {
@@ -389,12 +435,53 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
           filename = `merged-${files.length}-files.pdf`;
           break;
         }
+        case 'autoTocMerge': {
+          if (files.length < 2) {
+            throw new Error(
+              'Load at least 2 PDF files to build an Auto-TOC Merge. Tap "Add 2nd Demo PDF" above.'
+            );
+          }
+          inputBuffers = files.map((f) => f.bytes);
+          inputPages = files.reduce((s, f) => s + f.inspection.pageCount, 0);
+          const tocRes = await mergeWithAutoToc(
+            files.map((f) => ({ name: f.name, bytes: f.bytes }))
+          );
+          resultBytes = tocRes.bytes;
+          filename = `merged-with-toc-${files.length}-files.pdf`;
+          extraNotes = [
+            `Prepended ${tocRes.tocPageCount} Table of Contents page(s) indexing ${tocRes.entries.length} documents (${tocRes.totalPageCount} total pages).`,
+          ];
+          break;
+        }
         case 'split': {
           if (!primaryFile) throw new Error('Load a PDF document first.');
           inputBuffers = [primaryFile.bytes];
           inputPages = primaryFile.inspection.pageCount;
           resultBytes = await splitPdf(primaryFile.bytes, splitExpr);
           filename = `${baseName}-split.pdf`;
+          break;
+        }
+        case 'splitSpreads': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await splitBookSpreads(primaryFile.bytes);
+          filename = `${baseName}-single-pages.pdf`;
+          break;
+        }
+        case 'interleave': {
+          if (files.length < 2) {
+            throw new Error(
+              'Load 2 PDFs (Front stack + Back stack). Tap "Add 2nd Demo PDF" above to test.'
+            );
+          }
+          inputBuffers = [files[0].bytes, files[1].bytes];
+          inputPages = files[0].inspection.pageCount + files[1].inspection.pageCount;
+          resultBytes = await interleavePdfs(files[0].bytes, files[1].bytes, reverseBackStack);
+          filename = `interleaved-${baseName}.pdf`;
+          extraNotes = [
+            `Interleaved ${files[0].name} (${files[0].inspection.pageCount}p) with ${files[1].name} (${files[1].inspection.pageCount}p)${reverseBackStack ? ' (back stack reversed)' : ''}.`,
+          ];
           break;
         }
         case 'rotate': {
@@ -438,6 +525,49 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
           filename = `${baseName}-watermarked.pdf`;
           break;
         }
+        case 'visualSign': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          if (!signaturePng) {
+            throw new Error(
+              'Draw your signature in the pad and tap "Save Signature PNG" before stamping.'
+            );
+          }
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          const pageDims = primaryFile.inspection.pageDimensions[sigPageIndex] ?? {
+            width: 595,
+            height: 842,
+          };
+          const drawH = Math.round((sigWidth / 560) * 180);
+          let x: number | undefined;
+          let y: number | undefined;
+          if (sigPlacement === 'bottom-left') {
+            x = 48;
+            y = 56;
+          } else if (sigPlacement === 'bottom-center') {
+            x = Math.max(24, Math.round((pageDims.width - sigWidth) / 2));
+            y = 56;
+          } else if (sigPlacement === 'custom') {
+            x = sigCustomX;
+            y = sigCustomY;
+          } else {
+            x = Math.max(24, pageDims.width - sigWidth - 48);
+            y = 56;
+          }
+          resultBytes = await stampVisualSignature(primaryFile.bytes, {
+            signaturePngBytes: signaturePng,
+            pageIndex: sigPageIndex,
+            x,
+            y,
+            width: sigWidth,
+            height: drawH,
+          });
+          filename = `${baseName}-signed-p${sigPageIndex + 1}.pdf`;
+          extraNotes = [
+            `Stamped visual (non-cryptographic) PNG signature onto page ${sigPageIndex + 1}.`,
+          ];
+          break;
+        }
         case 'pageNumbers': {
           if (!primaryFile) throw new Error('Load a PDF document first.');
           inputBuffers = [primaryFile.bytes];
@@ -451,14 +581,104 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
           filename = `${baseName}-numbered.pdf`;
           break;
         }
+        case 'headersFooters': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await addHeadersAndFooters(primaryFile.bytes, {
+            headerLeft,
+            headerRight,
+            footerLeft,
+            footerRight,
+            fontSize: hfFontSize,
+          });
+          filename = `${baseName}-headers-footers.pdf`;
+          break;
+        }
+        case 'batesNumbering': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await addBatesNumbering(primaryFile.bytes, {
+            prefix: batesPrefix,
+            startNumber: batesStart,
+            digits: batesDigits,
+            position: batesPosition,
+          });
+          const firstStamp = `${batesPrefix}${String(batesStart).padStart(batesDigits, '0')}`;
+          const lastStamp = `${batesPrefix}${String(batesStart + primaryFile.inspection.pageCount - 1).padStart(batesDigits, '0')}`;
+          filename = `${baseName}-bates.pdf`;
+          extraNotes = [`Stamped sequential Bates IDs: ${firstStamp} → ${lastStamp}.`];
+          break;
+        }
         case 'imagesToPdf': {
           if (images.length === 0) {
-            throw new Error('Add at least one PNG or JPEG image (or load Sample PNGs).');
+            throw new Error('Add at least one PNG or JPEG image (or load Demo PNGs).');
           }
           inputBuffers = images.map((i) => i.bytes);
           inputPages = images.length;
           resultBytes = await imagesToPdf(images);
           filename = `images-${images.length}-pages.pdf`;
+          break;
+        }
+        case 'acroForm': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          const formRes = await inspectAndFillAcroForm(
+            primaryFile.bytes,
+            acroValues,
+            acroFlatten
+          );
+          resultBytes = formRes.bytes;
+          filename = `${baseName}-${acroFlatten ? 'filled-flattened' : 'filled'}.pdf`;
+          extraNotes = [
+            `Updated ${formRes.filledCount} of ${formRes.fieldsFound.length} AcroForm fields${formRes.flattened ? ' and flattened form permanently' : ''}.`,
+          ];
+          break;
+        }
+        case 'resizePages': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await resizePages(primaryFile.bytes, resizePreset);
+          filename = `${baseName}-${resizePreset.toLowerCase()}.pdf`;
+          extraNotes = [`Standardized all pages proportionally onto ${resizePreset} sheets.`];
+          break;
+        }
+        case 'cropPages': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await cropPages(primaryFile.bytes, {
+            top: cropTop,
+            right: cropRight,
+            bottom: cropBottom,
+            left: cropLeft,
+          });
+          filename = `${baseName}-cropped.pdf`;
+          extraNotes = [
+            `Applied CropBox trim (T:${cropTop}pt, R:${cropRight}pt, B:${cropBottom}pt, L:${cropLeft}pt).`,
+          ];
+          break;
+        }
+        case 'nUpLayout': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await createNUpLayout(primaryFile.bytes, nUpCount);
+          filename = `${baseName}-${nUpCount}up.pdf`;
+          break;
+        }
+        case 'booklet': {
+          if (!primaryFile) throw new Error('Load a PDF document first.');
+          inputBuffers = [primaryFile.bytes];
+          inputPages = primaryFile.inspection.pageCount;
+          resultBytes = await createBookletImposition(primaryFile.bytes);
+          filename = `${baseName}-booklet.pdf`;
+          extraNotes = [
+            'Imposed pages for double-sided saddle-stitch printing (flip on short edge).',
+          ];
           break;
         }
         case 'scrubMetadata': {
@@ -567,30 +787,54 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
         />
       ) : null}
 
-      {/* Quick-Switch Pills for All 10 Tools */}
-      <section aria-label="PDF Tool Selector" className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+      {/* Category Filter Pills + Quick-Switch Pills for All 22 Tools */}
+      <section aria-label="PDF Tool Selector" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-semibold text-slate-400">
             {toolFilter.trim()
-              ? `Matching Tools (${filteredTools.length} of 10)`
-              : 'All 10 Offline PDF Tools'}
+              ? `Matching Tools (${filteredTools.length} of ${TOOLS.length})`
+              : `Offline PDF Studio (${filteredTools.length} of ${TOOLS.length} tools)`}
           </h2>
           <span className="text-xs text-slate-500 font-mono tabular-nums">
-            {activeTool.category}
+            {activeTool.categoryLabel}
           </span>
         </div>
 
-        {filteredTools.length === 0 ? (
-          <GlassCard padding="sm" className="text-sm text-slate-400">
-            No tools match &ldquo;{toolFilter}&rdquo;. Try Merge, Split, Watermark, Scrub, or
-            Optimize.
-          </GlassCard>
-        ) : (
+        {/* 4 Clean Category Filter Pills */}
+        {!toolFilter.trim() && (
           <div
-            role="tablist"
-            aria-label="PDF tools"
+            role="group"
+            aria-label="Tool categories"
             className="flex flex-wrap gap-2"
           >
+            {TOOL_CATEGORIES.map((cat) => {
+              const selected = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
+                    selected
+                      ? 'border-[#00E5FF] bg-[#00E5FF] text-[#050816]'
+                      : 'border-slate-700/90 bg-[#050816]/85 text-slate-300 hover:border-slate-600 hover:text-slate-100'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {filteredTools.length === 0 ? (
+          <GlassCard padding="sm" className="text-sm text-slate-400">
+            No tools match &ldquo;{toolFilter}&rdquo;. Try Merge, Bates, Visual Sign, AcroForm,
+            N-Up, Split by Size, or Scrub.
+          </GlassCard>
+        ) : (
+          <div role="tablist" aria-label="PDF tools" className="flex flex-wrap gap-2">
             {filteredTools.map((tool) => {
               const Icon = tool.icon;
               const isActive = tool.id === activeToolId;
@@ -619,7 +863,6 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
       {/* Active Workspace (Shown when a file is loaded OR in Images -> PDF mode) */}
       {!showHeroEmpty && (
         <div className="space-y-5">
-          {/* Active File Deck (PDF mode) or Image Queue (Images -> PDF mode) */}
           {activeToolId === 'imagesToPdf' ? (
             <GlassCard padding="md" className="space-y-4">
               <input
@@ -750,7 +993,7 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
                 <p className="mt-0.5 text-sm text-slate-400">{activeTool.description}</p>
               </div>
               <StatusBadge tone="cyan" className="self-start sm:self-center">
-                {activeTool.category}
+                {activeTool.categoryLabel}
               </StatusBadge>
             </div>
 
@@ -1208,6 +1451,69 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               </div>
             )}
 
+            {/* V2 Tool Settings Panels */}
+            <ToolsV2Panels
+              activeToolId={activeToolId}
+              files={files}
+              primaryFile={primaryFile}
+              totalPages={totalPages}
+              state={{
+                headerLeft,
+                setHeaderLeft,
+                headerRight,
+                setHeaderRight,
+                footerLeft,
+                setFooterLeft,
+                footerRight,
+                setFooterRight,
+                hfFontSize,
+                setHfFontSize,
+                batesPrefix,
+                setBatesPrefix,
+                batesStart,
+                setBatesStart,
+                batesDigits,
+                setBatesDigits,
+                batesPosition,
+                setBatesPosition,
+                resizePreset,
+                setResizePreset,
+                cropTop,
+                setCropTop,
+                cropRight,
+                setCropRight,
+                cropBottom,
+                setCropBottom,
+                cropLeft,
+                setCropLeft,
+                nUpCount,
+                setNUpCount,
+                reverseBackStack,
+                setReverseBackStack,
+                maxSizeKb,
+                setMaxSizeKb,
+                signaturePng,
+                setSignaturePng,
+                sigPageIndex,
+                setSigPageIndex,
+                sigPlacement,
+                setSigPlacement,
+                sigWidth,
+                setSigWidth,
+                sigCustomX,
+                setSigCustomX,
+                sigCustomY,
+                setSigCustomY,
+                acroFields,
+                acroValues,
+                setAcroValues,
+                acroFlatten,
+                setAcroFlatten,
+                acroLoading,
+                onLoadDemoFormPdf: () => void handleLoadDemoFormPdf(),
+              }}
+            />
+
             {error && (
               <div
                 role="alert"
@@ -1234,6 +1540,18 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               </ActionButton>
             </div>
           </GlassCard>
+
+          {/* Multi-chunk Split by Max Size Output */}
+          {splitSizeOutput && (
+            <div ref={receiptRef}>
+              <SplitSizeResults
+                baseName={splitSizeOutput.baseName}
+                maxBytes={splitSizeOutput.maxBytes}
+                durationMs={splitSizeOutput.durationMs}
+                chunks={splitSizeOutput.chunks}
+              />
+            </div>
+          )}
 
           {/* Cryptographic Privacy Receipt Output */}
           {output && (
