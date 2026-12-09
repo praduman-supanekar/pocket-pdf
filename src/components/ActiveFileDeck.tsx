@@ -144,13 +144,19 @@ export const ActiveFileDeck: React.FC<ActiveFileDeckProps> = ({
                       {file.name}
                     </p>
                     {file.isDemo && <StatusBadge tone="violet">Demo PDF</StatusBadge>}
-                    {hasMeta && <StatusBadge tone="amber">Metadata Found</StatusBadge>}
+                    {file.isEncrypted && <StatusBadge tone="cyan">Encrypted PDF</StatusBadge>}
+                    {!file.isEncrypted && hasMeta && (
+                      <StatusBadge tone="amber">Metadata Found</StatusBadge>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 font-mono tabular-nums">
                     <span>
-                      {file.inspection.pageCount}{' '}
-                      {file.inspection.pageCount === 1 ? 'page' : 'pages'}
+                      {file.isEncrypted
+                        ? 'Password Protected'
+                        : `${file.inspection.pageCount} ${
+                            file.inspection.pageCount === 1 ? 'page' : 'pages'
+                          }`}
                     </span>
                     <span className="text-slate-600" aria-hidden="true">
                       ·

@@ -1,4 +1,6 @@
 import {
+  addBatesNumbering,
+  addHeadersAndFooters,
   addPageNumbers,
   addWatermark,
   deletePages,
@@ -7,11 +9,17 @@ import {
   mergePdfs,
   optimizePdf,
   reorderPages,
+  resizePages,
   rotatePdf,
   splitPdf,
+  type BatesNumberingOptions,
+  type HeadersFootersOptions,
   type PageNumberOptions,
+  type PageSizePreset,
   type WatermarkOptions,
 } from './pdfEngine';
+import { sanitizePdfDeep } from './forensicsV3';
+import { deduplicatePdfXObjects } from './optimizerV3';
 import { createPrivacyReceipt, type PrivacyReceipt } from './privacyProof';
 
 export type PipelineStep =
@@ -20,9 +28,14 @@ export type PipelineStep =
   | { id: string; type: 'rotate'; degrees: 90 | 180 | 270; pageIndices?: number[] }
   | { id: string; type: 'deletePages'; pageIndices: number[] }
   | { id: string; type: 'reorderPages'; newOrder: number[] }
+  | { id: string; type: 'resize'; preset: PageSizePreset }
   | { id: string; type: 'watermark'; options: WatermarkOptions }
   | { id: string; type: 'pageNumbers'; options: PageNumberOptions }
+  | { id: string; type: 'headersFooters'; options: HeadersFootersOptions }
+  | { id: string; type: 'bates'; options: BatesNumberingOptions }
   | { id: string; type: 'scrubMetadata' }
+  | { id: string; type: 'deepScrub' }
+  | { id: string; type: 'dedupImages' }
   | { id: string; type: 'optimize' };
 
 export interface PipelineStepLog {
@@ -52,37 +65,100 @@ export const PIPELINE_RECIPES: PipelineRecipe[] = [
   {
     id: 'share-ready-contract',
     name: 'Share-Ready Contract',
-    description: 'Strip hidden author metadata, stamp page numbers, add a diagonal watermark, and optimize streams.',
+    description: 'Deep-scrub threats & XMP metadata, stamp page numbers, add a diagonal watermark, and optimize streams.',
     steps: [
-      { id: 'scrub-1', type: 'scrubMetadata' },
+      { id: 'deep-1', type: 'deepScrub' },
       { id: 'num-1', type: 'pageNumbers', options: { position: 'bottom-center', format: 'page-of-total' } },
       { id: 'wm-1', type: 'watermark', options: { text: 'CONFIDENTIAL', opacity: 0.18, fontSize: 48, angle: 45 } },
       { id: 'opt-1', type: 'optimize' },
     ],
   },
   {
-    id: 'resume-privacy-pack',
-    name: 'Clean Resume Pack',
-    description: 'Merge uploaded PDFs (if multiple), remove identifying metadata, and repack for email.',
+    id: 'portal-submission-pack',
+    name: 'Portal Submission Pack',
+    description: 'Merge inputs, standardize pages to A4, deduplicate images, deep-scrub XMP/Info metadata, and repack.',
     steps: [
       { id: 'merge-2', type: 'merge' },
-      { id: 'scrub-2', type: 'scrubMetadata' },
+      { id: 'resize-2', type: 'resize', preset: 'A4' },
+      { id: 'dedup-2', type: 'dedupImages' },
+      { id: 'deep-2', type: 'deepScrub' },
       { id: 'opt-2', type: 'optimize' },
     ],
   },
   {
-    id: 'executive-packet',
-    name: 'Executive Review Packet',
-    description: 'Merge inputs, add top-right numbering, mark as DRAFT, and optimize file size.',
+    id: 'legal-audit-packet',
+    name: 'Legal Bates Audit Pack',
+    description: 'Merge exhibits, stamp sequential Bates IDs, deep-scrub hidden history, and optimize cleanly.',
     steps: [
       { id: 'merge-3', type: 'merge' },
-      { id: 'num-3', type: 'pageNumbers', options: { position: 'top-right', format: 'page-of-total' } },
-      { id: 'wm-3', type: 'watermark', options: { text: 'INTERNAL DRAFT', opacity: 0.16, fontSize: 44, angle: 40 } },
-      { id: 'scrub-3', type: 'scrubMetadata' },
+      { id: 'bates-3', type: 'bates', options: { prefix: 'EXHIBIT-', startNumber: 1, digits: 6, position: 'bottom-right' } },
+      { id: 'deep-3', type: 'deepScrub' },
       { id: 'opt-3', type: 'optimize' },
     ],
   },
 ];
+
+export interface PortablePipelineJson {
+  schema: 'pocketpdf-recipe/v3';
+  name: string;
+  steps: PipelineStep[];
+}
+
+export function exportPipelineRecipeJson(name: string, steps: PipelineStep[]): string {
+  const payload: PortablePipelineJson = {
+    schema: 'pocketpdf-recipe/v3',
+    name: name.trim() || 'Custom PocketPDF Recipe',
+    steps,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+const VALID_STEP_TYPES = new Set<PipelineStep['type']>([
+  'merge',
+  'split',
+  'rotate',
+  'deletePages',
+  'reorderPages',
+  'resize',
+  'watermark',
+  'pageNumbers',
+  'headersFooters',
+  'bates',
+  'scrubMetadata',
+  'deepScrub',
+  'dedupImages',
+  'optimize',
+]);
+
+export function parsePipelineRecipeJson(raw: string): { name: string; steps: PipelineStep[] } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid JSON recipe file.');
+  }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { steps?: unknown }).steps)) {
+    throw new Error('Recipe JSON must include a "steps" array.');
+  }
+  const obj = parsed as { name?: unknown; steps: Array<Record<string, unknown>> };
+  const steps: PipelineStep[] = [];
+  for (let i = 0; i < obj.steps.length; i += 1) {
+    const s = obj.steps[i];
+    const type = String(s?.type ?? '') as PipelineStep['type'];
+    if (!VALID_STEP_TYPES.has(type)) {
+      throw new Error(`Unsupported step type "${type}" at index ${i}.`);
+    }
+    const id = typeof s.id === 'string' && s.id.trim() ? s.id : `${type}-imp-${i + 1}`;
+    steps.push({ ...(s as unknown as PipelineStep), id });
+  }
+  if (steps.length === 0) {
+    throw new Error('Recipe JSON contains zero steps.');
+  }
+  return {
+    name: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : 'Imported Recipe',
+    steps,
+  };
+}
 
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -100,12 +176,22 @@ export function getStepLabel(step: PipelineStep): string {
       return `Delete Pages (${step.pageIndices.map((i) => i + 1).join(', ')})`;
     case 'reorderPages':
       return `Reorder (${step.newOrder.map((i) => i + 1).join(', ')})`;
+    case 'resize':
+      return `Resize to ${step.preset}`;
     case 'watermark':
       return `Watermark "${step.options.text}"`;
     case 'pageNumbers':
       return `Page Numbers (${step.options.position ?? 'bottom-center'})`;
+    case 'headersFooters':
+      return 'Headers & Footers';
+    case 'bates':
+      return `Bates IDs (${step.options.prefix ?? 'DOC-'})`;
     case 'scrubMetadata':
       return 'Scrub Metadata';
+    case 'deepScrub':
+      return 'Deep Scrub (Threats & XMP)';
+    case 'dedupImages':
+      return 'Deduplicate Images (SHA-256)';
     case 'optimize':
       return 'Optimize Streams';
   }
@@ -173,6 +259,11 @@ export async function runPipeline(
         summary = `Reordered ${step.newOrder.length} page(s)`;
         break;
       }
+      case 'resize': {
+        current = await resizePages(current, step.preset);
+        summary = `Standardized pages to ${step.preset}`;
+        break;
+      }
       case 'watermark': {
         current = await addWatermark(current, step.options);
         summary = `Stamped "${step.options.text}"`;
@@ -183,6 +274,16 @@ export async function runPipeline(
         summary = `Numbered pages (${step.options.position ?? 'bottom-center'})`;
         break;
       }
+      case 'headersFooters': {
+        current = await addHeadersAndFooters(current, step.options);
+        summary = 'Stamped headers and footers';
+        break;
+      }
+      case 'bates': {
+        current = await addBatesNumbering(current, step.options);
+        summary = `Stamped Bates IDs (${step.options.prefix ?? 'DOC-'})`;
+        break;
+      }
       case 'scrubMetadata': {
         const res = await inspectAndScrubMetadata(current);
         current = res.bytes;
@@ -190,6 +291,21 @@ export async function runPipeline(
           res.strippedFields.length > 0
             ? `Stripped ${res.strippedFields.length} metadata field(s)`
             : 'Verified clean metadata';
+        break;
+      }
+      case 'deepScrub': {
+        const res = await sanitizePdfDeep(current);
+        current = res.bytes;
+        summary = `Deep-scrubbed (${res.removedThreats.length} threat(s), ${res.removedXmpStreams} XMP stream(s) neutralized)`;
+        break;
+      }
+      case 'dedupImages': {
+        const res = await deduplicatePdfXObjects(current);
+        current = res.bytes;
+        summary =
+          res.duplicatesRemoved > 0
+            ? `Collapsed ${res.duplicatesRemoved} duplicate image(s)`
+            : 'No duplicate images found';
         break;
       }
       case 'optimize': {

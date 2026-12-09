@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocketpdf-offline-v3';
+const CACHE_NAME = 'pocketpdf-offline-v10';
 const SHARE_INBOX_CACHE = 'pocketpdf-share-inbox';
 const CORE_ASSETS = [
   './',
@@ -53,14 +53,15 @@ self.addEventListener('fetch', (event) => {
           let idx = 0;
           for (const entry of sharedFiles) {
             if (entry && typeof entry.arrayBuffer === 'function') {
-              const key = `./__shared_pdf_${Date.now()}_${idx}`;
+              const key = `./__shared_item_${Date.now()}_${idx}`;
               const safeName = entry.name || `shared-document-${idx + 1}.pdf`;
+              const contentType = entry.type || 'application/pdf';
               const buf = await entry.arrayBuffer();
               await inbox.put(
                 key,
                 new Response(buf, {
                   headers: {
-                    'Content-Type': 'application/pdf',
+                    'Content-Type': contentType,
                     'X-PocketPDF-Filename': encodeURIComponent(safeName),
                   },
                 })
@@ -100,6 +101,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Cache-first for same-origin static bundles, workers (.mjs), and bundled WebAssembly (.wasm)
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;

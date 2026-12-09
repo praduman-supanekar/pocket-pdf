@@ -1,7 +1,7 @@
 import type { PdfInspection } from '../core/pdfEngine';
 import type { PrivacyReceipt } from '../core/privacyProof';
 
-export type NavSection = 'studio' | 'reader' | 'pipeline' | 'receipts' | 'metadata';
+export type NavSection = 'studio' | 'features' | 'reader' | 'pipeline' | 'receipts' | 'metadata';
 
 export interface LoadedPdfFile {
   id: string;
@@ -10,6 +10,7 @@ export interface LoadedPdfFile {
   sha256: string;
   inspection: PdfInspection;
   isDemo?: boolean;
+  isEncrypted?: boolean;
 }
 
 export interface SessionReceiptEntry {

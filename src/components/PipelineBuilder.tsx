@@ -4,22 +4,27 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Download,
   Layers,
   Play,
   Plus,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
+  exportPipelineRecipeJson,
   getStepLabel,
+  parsePipelineRecipeJson,
   PIPELINE_RECIPES,
   runPipeline,
   type PipelineRecipe,
   type PipelineResult,
   type PipelineStep,
 } from '../core/pipeline';
+import type { PageSizePreset } from '../core/pdfEngine';
 import { formatBytes } from '../core/privacyProof';
 import type { LoadedPdfFile, SessionReceiptEntry, ToastTone } from '../types/session';
-import { triggerPdfDownload } from '../utils/download';
+import { triggerFileDownload, triggerPdfDownload } from '../utils/download';
 import { ActiveFileDeck } from './ActiveFileDeck';
 import { HeroDropzone } from './HeroDropzone';
 import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
@@ -44,9 +49,14 @@ const ADDABLE_STEPS: Array<{ type: PipelineStep['type']; label: string }> = [
   { type: 'merge', label: 'Merge' },
   { type: 'split', label: 'Split Range' },
   { type: 'rotate', label: 'Rotate' },
-  { type: 'scrubMetadata', label: 'Scrub Metadata' },
+  { type: 'resize', label: 'Resize' },
+  { type: 'bates', label: 'Bates IDs' },
+  { type: 'headersFooters', label: 'Headers/Footers' },
   { type: 'pageNumbers', label: 'Page Numbers' },
   { type: 'watermark', label: 'Watermark' },
+  { type: 'dedupImages', label: 'Dedup Images' },
+  { type: 'deepScrub', label: 'Deep Scrub' },
+  { type: 'scrubMetadata', label: 'Scrub Info' },
   { type: 'optimize', label: 'Optimize' },
 ];
 
@@ -63,6 +73,8 @@ function createDefaultStep(type: PipelineStep['type']): PipelineStep {
       return { id, type: 'deletePages', pageIndices: [0] };
     case 'reorderPages':
       return { id, type: 'reorderPages', newOrder: [0] };
+    case 'resize':
+      return { id, type: 'resize', preset: 'A4' };
     case 'watermark':
       return {
         id,
@@ -75,8 +87,24 @@ function createDefaultStep(type: PipelineStep['type']): PipelineStep {
         type: 'pageNumbers',
         options: { position: 'bottom-center', format: 'page-of-total' },
       };
+    case 'headersFooters':
+      return {
+        id,
+        type: 'headersFooters',
+        options: { headerLeft: 'POCKETPDF', footerRight: 'Page {page} of {total}' },
+      };
+    case 'bates':
+      return {
+        id,
+        type: 'bates',
+        options: { prefix: 'EXHIBIT-', startNumber: 1, digits: 6, position: 'bottom-right' },
+      };
     case 'scrubMetadata':
       return { id, type: 'scrubMetadata' };
+    case 'deepScrub':
+      return { id, type: 'deepScrub' };
+    case 'dedupImages':
+      return { id, type: 'dedupImages' };
     case 'optimize':
       return { id, type: 'optimize' };
   }
@@ -102,6 +130,43 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PipelineResult | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const recipeInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExportRecipeJson = () => {
+    const json = exportPipelineRecipeJson(selectedRecipeName, steps);
+    const bytes = new TextEncoder().encode(json);
+    const slug =
+      selectedRecipeName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'recipe';
+    triggerFileDownload(bytes, `${slug}.pocketpdf-recipe.json`, 'application/json');
+    onNotify(
+      'success',
+      'Recipe JSON Exported',
+      'Compatible with Termux CLI: node cli.mjs run <recipe.json> in.pdf out.pdf'
+    );
+  };
+
+  const handleImportRecipeJson = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const parsed = parsePipelineRecipeJson(raw);
+      setSelectedRecipeName(parsed.name);
+      setSteps(parsed.steps);
+      setError(null);
+      setResult(null);
+      onNotify(
+        'success',
+        `Imported "${parsed.name}"`,
+        `Loaded ${parsed.steps.length} pipeline step(s) locally.`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to parse recipe JSON.';
+      setError(msg);
+      onNotify('error', 'Invalid Recipe JSON', msg);
+    }
+  };
 
   useEffect(() => {
     if (result && resultRef.current) {
@@ -262,14 +327,48 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
 
       {/* Pipeline Step Chain */}
       <GlassCard role="region" aria-label="Pipeline Steps" className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-100">
-              Active Chain: {selectedRecipeName}
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Each step pipes output bytes directly to the next step in local RAM.
-            </p>
+        <input
+          ref={recipeInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          aria-label="Import pipeline recipe JSON"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleImportRecipeJson(f);
+            e.target.value = '';
+          }}
+        />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-slate-100">
+                Active Chain: {selectedRecipeName}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Each step pipes output bytes directly to the next step in local RAM. Export JSON to
+                run identically in Termux CLI.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                icon={<Upload className="w-3.5 h-3.5 text-[#00E5FF]" />}
+                onClick={() => recipeInputRef.current?.click()}
+              >
+                Import JSON
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5 text-emerald-400" />}
+                onClick={handleExportRecipeJson}
+                disabled={steps.length === 0}
+              >
+                Export JSON
+              </ActionButton>
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {ADDABLE_STEPS.map((item) => (
@@ -361,6 +460,46 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
                           </button>
                         ))}
                       </div>
+                    )}
+
+                    {step.type === 'resize' && (
+                      <div className="inline-flex flex-wrap gap-1">
+                        {(['A4', 'LETTER', 'LEGAL', 'A5'] as PageSizePreset[]).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              updateStep(step.id, (s) =>
+                                s.type === 'resize' ? { ...s, preset } : s
+                              )
+                            }
+                            className={`min-h-[38px] px-3 rounded-lg text-xs font-mono ${
+                              step.preset === preset
+                                ? 'bg-[#00E5FF] text-[#050816] font-semibold'
+                                : 'border border-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {step.type === 'bates' && (
+                      <input
+                        type="text"
+                        aria-label="Bates ID prefix"
+                        value={step.options.prefix ?? ''}
+                        onChange={(e) =>
+                          updateStep(step.id, (s) =>
+                            s.type === 'bates'
+                              ? { ...s, options: { ...s.options, prefix: e.target.value } }
+                              : s
+                          )
+                        }
+                        placeholder="EXHIBIT-"
+                        className="min-h-[40px] w-48 rounded-lg border border-slate-700 bg-[#0b1229] px-3 text-xs font-mono text-slate-100 focus:border-[#00E5FF] focus:outline-none"
+                      />
                     )}
                   </div>
                 </div>

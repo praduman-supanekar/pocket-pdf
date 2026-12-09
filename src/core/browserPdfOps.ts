@@ -7,6 +7,13 @@ import {
   type PostRedactionVerification,
   type SpatialTextPage,
 } from './intelligence';
+import { computeRgbaPixelDiff } from './pdfEngineV31';
+import {
+  analyzePageRgbaForBlankAndHash,
+  applyGrayscalePrintFilterToRgba,
+  computeBitHashHammingDistance,
+  type GrayscalePrintMode,
+} from './pdfEngineV32';
 import { packFilesToZip, type ZipFileEntry } from './zipUtils';
 
 export { packFilesToZip, type ZipFileEntry };
@@ -740,4 +747,345 @@ export async function createDemoPiiInvoicePdf(variant: 'v1' | 'v2' = 'v1'): Prom
   }
 
   return doc.save();
+}
+
+export interface RenderedPageThumbnail {
+  pageIndex: number; // 0-based
+  pageNumber: number; // 1-based
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * Renders crisp low-memory JPEG thumbnail data URLs for PDF pages locally via lazy pdfjs-dist.
+ * Capped at maxPages (default 48) so low-RAM Android devices stay snappy.
+ */
+export async function renderPdfThumbnails(
+  buffer: Uint8Array,
+  maxWidth = 220,
+  maxPages = 48
+): Promise<{ thumbnails: RenderedPageThumbnail[]; totalPages: number; truncated: boolean }> {
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfDoc = await loadingTask.promise;
+
+  try {
+    const totalPages = pdfDoc.numPages;
+    const renderCount = Math.min(totalPages, maxPages);
+    const thumbnails: RenderedPageThumbnail[] = [];
+    const canvas = document.createElement('canvas');
+
+    for (let pageNum = 1; pageNum <= renderCount; pageNum += 1) {
+      const page = await pdfDoc.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(1.1, Math.max(0.2, maxWidth / Math.max(1, baseVp.width)));
+      const vp = page.getViewport({ scale });
+
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      thumbnails.push({
+        pageIndex: pageNum - 1,
+        pageNumber: pageNum,
+        dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+        width: canvas.width,
+        height: canvas.height,
+      });
+    }
+
+    return {
+      thumbnails,
+      totalPages,
+      truncated: totalPages > renderCount,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+export interface VisualPageDiffResult {
+  pageNumber: number;
+  pagesA: number;
+  pagesB: number;
+  width: number;
+  height: number;
+  totalPixels: number;
+  changedPixels: number;
+  diffPercent: number;
+  dataUrlA: string;
+  dataUrlB: string;
+  diffDataUrl: string;
+  diffPngBytes: Uint8Array;
+}
+
+/**
+ * Renders the specified 1-based page from two PDFs onto matching offscreen canvases,
+ * computes a crimson pixel-difference heatmap via computeRgbaPixelDiff(), and returns
+ * Side-by-Side previews plus a downloadable PNG visual diff proof.
+ */
+export async function renderVisualPdfPageDiff(
+  bufferA: Uint8Array,
+  bufferB: Uint8Array,
+  pageNumber = 1,
+  scale = 1.25
+): Promise<VisualPageDiffResult> {
+  const pdfjsLib = await loadPdfJs();
+  const taskA = pdfjsLib.getDocument({ data: cloneUint8Array(bufferA) });
+  const taskB = pdfjsLib.getDocument({ data: cloneUint8Array(bufferB) });
+
+  try {
+    const [docA, docB] = await Promise.all([taskA.promise, taskB.promise]);
+    const pagesA = docA.numPages;
+    const pagesB = docB.numPages;
+    const maxPages = Math.max(pagesA, pagesB);
+    const safePage = Math.min(Math.max(1, Math.floor(pageNumber)), maxPages);
+
+    const pageA = safePage <= pagesA ? await docA.getPage(safePage) : null;
+    const pageB = safePage <= pagesB ? await docB.getPage(safePage) : null;
+
+    const vpA = pageA ? pageA.getViewport({ scale }) : null;
+    const vpB = pageB ? pageB.getViewport({ scale }) : null;
+
+    const width = Math.max(
+      1,
+      Math.floor(Math.max(vpA?.width ?? 0, vpB?.width ?? 0, 595 * scale))
+    );
+    const height = Math.max(
+      1,
+      Math.floor(Math.max(vpA?.height ?? 0, vpB?.height ?? 0, 842 * scale))
+    );
+
+    const renderOnto = async (
+      page: Awaited<ReturnType<typeof docA.getPage>> | null,
+      vp: ReturnType<Awaited<ReturnType<typeof docA.getPage>>['getViewport']> | null
+    ) => {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      if (page && vp) {
+        await page.render({ canvas: c, viewport: vp }).promise;
+      }
+      return {
+        dataUrl: c.toDataURL('image/png'),
+        imageData: ctx.getImageData(0, 0, width, height).data,
+      };
+    };
+
+    const [renA, renB] = await Promise.all([renderOnto(pageA, vpA), renderOnto(pageB, vpB)]);
+    const diff = computeRgbaPixelDiff(renA.imageData, renB.imageData, width, height, 24);
+
+    const diffCanvas = document.createElement('canvas');
+    diffCanvas.width = width;
+    diffCanvas.height = height;
+    const diffCtx = diffCanvas.getContext('2d');
+    if (!diffCtx) throw new Error('Canvas 2D context is unavailable.');
+    const imgData = diffCtx.createImageData(width, height);
+    imgData.data.set(diff.diffRgba);
+    diffCtx.putImageData(imgData, 0, 0);
+
+    const diffDataUrl = diffCanvas.toDataURL('image/png');
+    const diffPngBytes = await canvasToUint8Array(diffCanvas, 'image/png');
+
+    return {
+      pageNumber: safePage,
+      pagesA,
+      pagesB,
+      width,
+      height,
+      totalPixels: diff.totalPixels,
+      changedPixels: diff.changedPixels,
+      diffPercent: diff.diffPercent,
+      dataUrlA: renA.dataUrl,
+      dataUrlB: renB.dataUrl,
+      diffDataUrl,
+      diffPngBytes,
+    };
+  } finally {
+    await Promise.all([taskA.destroy(), taskB.destroy()]);
+  }
+}
+
+export interface BlankDupPageFinding {
+  pageIndex: number; // 0-based
+  pageNumber: number; // 1-based
+  inkPercent: number;
+  isBlank: boolean;
+  duplicateOfPage: number | null; // 1-based original page number
+  hammingDistance: number | null;
+  thumbnailUrl: string;
+}
+
+export interface BlankDupScanReport {
+  totalPages: number;
+  blankCount: number;
+  duplicateCount: number;
+  findings: BlankDupPageFinding[];
+}
+
+/**
+ * Scans every PDF page locally via lazy pdfjs-dist to detect blank scanner pages
+ * and exact/near-identical duplicate pages using ink-ratio and 16x16 perceptual hashing.
+ */
+export async function scanPdfBlankAndDuplicatePages(
+  buffer: Uint8Array,
+  options: { blankInkThreshold?: number; duplicateMaxHamming?: number } = {}
+): Promise<BlankDupScanReport> {
+  const blankThreshold = options.blankInkThreshold ?? 0.0035;
+  const maxHamming = options.duplicateMaxHamming ?? 10;
+
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfDoc = await loadingTask.promise;
+
+  try {
+    const totalPages = pdfDoc.numPages;
+    const findings: BlankDupPageFinding[] = [];
+    const seenHashes: Array<{ pageNumber: number; hash: string; inkRatio: number }> = [];
+    const canvas = document.createElement('canvas');
+
+    let blankCount = 0;
+    let duplicateCount = 0;
+
+    for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
+      const page = await pdfDoc.getPage(pageNum);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(0.8, Math.max(0.18, 160 / Math.max(1, baseVp.width)));
+      const vp = page.getViewport({ scale });
+
+      canvas.width = Math.max(16, Math.floor(vp.width));
+      canvas.height = Math.max(16, Math.floor(vp.height));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const analysis = analyzePageRgbaForBlankAndHash(
+        imgData,
+        canvas.width,
+        canvas.height,
+        blankThreshold
+      );
+
+      let duplicateOfPage: number | null = null;
+      let matchedDist: number | null = null;
+
+      if (analysis.isBlank) {
+        blankCount += 1;
+      } else {
+        for (const prev of seenHashes) {
+          const dist = computeBitHashHammingDistance(analysis.perceptualHash, prev.hash);
+          const inkDiff = Math.abs(analysis.inkRatio - prev.inkRatio);
+          if (dist <= maxHamming && inkDiff <= 0.025) {
+            duplicateOfPage = prev.pageNumber;
+            matchedDist = dist;
+            duplicateCount += 1;
+            break;
+          }
+        }
+        if (duplicateOfPage === null) {
+          seenHashes.push({
+            pageNumber: pageNum,
+            hash: analysis.perceptualHash,
+            inkRatio: analysis.inkRatio,
+          });
+        }
+      }
+
+      findings.push({
+        pageIndex: pageNum - 1,
+        pageNumber: pageNum,
+        inkPercent: Number((analysis.inkRatio * 100).toFixed(2)),
+        isBlank: analysis.isBlank,
+        duplicateOfPage,
+        hammingDistance: matchedDist,
+        thumbnailUrl: canvas.toDataURL('image/jpeg', 0.72),
+      });
+    }
+
+    return {
+      totalPages,
+      blankCount,
+      duplicateCount,
+      findings,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+export interface GrayscalePrintPdfResult {
+  bytes: Uint8Array;
+  beforeBytes: number;
+  afterBytes: number;
+  pageCount: number;
+  mode: GrayscalePrintMode;
+}
+
+/**
+ * Converts a PDF locally into crisp Grayscale, Ink-Saver (background whitened), or High-Contrast B&W
+ * for economical monochrome printing and reduced file size.
+ */
+export async function convertPdfToGrayscalePrint(
+  buffer: Uint8Array,
+  options: { mode: GrayscalePrintMode; scale?: number; quality?: number }
+): Promise<GrayscalePrintPdfResult> {
+  const scale = Math.min(2.2, Math.max(1.0, options.scale ?? 1.55));
+  const quality = Math.min(0.95, Math.max(0.45, options.quality ?? 0.82));
+
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcPdfLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcPdfLib.getPages();
+    const canvas = document.createElement('canvas');
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      applyGrayscalePrintFilterToRgba(frame.data, options.mode);
+      ctx.putImageData(frame, 0, 0);
+
+      const jpgBytes = await canvasToUint8Array(canvas, 'image/jpeg', quality);
+      const embedded = await outPdf.embedJpg(jpgBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const outPage = outPdf.addPage([dim.width, dim.height]);
+      outPage.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const outBytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    return {
+      bytes: outBytes,
+      beforeBytes: buffer.byteLength,
+      afterBytes: outBytes.byteLength,
+      pageCount: pdfJsDoc.numPages,
+      mode: options.mode,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
 }

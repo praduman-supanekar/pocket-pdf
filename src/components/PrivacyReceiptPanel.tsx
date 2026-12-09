@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Copy, Download, Repeat, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, Repeat, Share2, ShieldCheck } from 'lucide-react';
 import type { PrivacyReceipt } from '../core/privacyProof';
+import { canShareFileNative, sharePdfNative } from '../utils/download';
 import { ActionButton } from './ui/ActionButton';
 import { GlassCard } from './ui/GlassCard';
 import { SizeComparisonBar } from './ui/SizeComparisonBar';
@@ -9,6 +10,7 @@ import { StatusBadge } from './ui/StatusBadge';
 interface PrivacyReceiptPanelProps {
   receipt: PrivacyReceipt;
   outputFilename: string;
+  outputBytes?: Uint8Array;
   onDownload: () => void;
   onChainIntoNextTool?: () => void;
   extraNotes?: string[];
@@ -18,12 +20,14 @@ interface PrivacyReceiptPanelProps {
 export const PrivacyReceiptPanel: React.FC<PrivacyReceiptPanelProps> = ({
   receipt,
   outputFilename,
+  outputBytes,
   onDownload,
   onChainIntoNextTool,
   extraNotes,
   compact = false,
 }) => {
   const [copiedField, setCopiedField] = useState<'in' | 'out' | null>(null);
+  const canNativeShare = Boolean(outputBytes) && canShareFileNative(outputFilename);
 
   const copyHash = async (value: string, field: 'in' | 'out') => {
     try {
@@ -71,6 +75,16 @@ export const PrivacyReceiptPanel: React.FC<PrivacyReceiptPanelProps> = ({
               onClick={onChainIntoNextTool}
             >
               Chain into Next Tool
+            </ActionButton>
+          )}
+          {canNativeShare && outputBytes && (
+            <ActionButton
+              variant="secondary"
+              size="md"
+              icon={<Share2 className="w-4 h-4 text-emerald-400" />}
+              onClick={() => void sharePdfNative(outputBytes, outputFilename)}
+            >
+              Share PDF
             </ActionButton>
           )}
           <ActionButton

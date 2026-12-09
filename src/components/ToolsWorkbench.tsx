@@ -5,11 +5,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Compass,
   FileImage,
+  HelpCircle,
   Play,
+  Star,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { getFeatureById } from '../core/featureRegistry';
 import {
   addBatesNumbering,
   addHeadersAndFooters,
@@ -55,6 +59,12 @@ import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
 import { SplitSizeResults } from './SplitSizeResults';
 import { ToolsV2Panels } from './ToolsV2Panels';
 import { ToolsV25Panels } from './ToolsV25Panels';
+import { ToolsV3Panels, V3_TOOL_IDS } from './ToolsV3Panels';
+import { ToolsV31Panels, V31_TOOL_IDS } from './ToolsV31Panels';
+import { ToolsV32Panels, V32_TOOL_IDS } from './ToolsV32Panels';
+import { ToolsV33Panels, V33_TOOL_IDS } from './ToolsV33Panels';
+import { ToolsV34Panels, V34_TOOL_IDS } from './ToolsV34Panels';
+import { ToolsV35Panels, V35_TOOL_IDS } from './ToolsV35Panels';
 import {
   TOOLS,
   TOOL_CATEGORIES,
@@ -71,6 +81,8 @@ export { TOOLS, type ToolId } from './toolRegistry';
 interface ToolsWorkbenchProps {
   files: LoadedPdfFile[];
   toolFilter: string;
+  requestedToolId?: ToolId | null;
+  onClearRequestedTool?: () => void;
   loadingDemo: boolean;
   onAddFiles: (fileList: FileList) => void;
   onLoadDemo: (addSecond?: boolean) => void;
@@ -81,6 +93,10 @@ interface ToolsWorkbenchProps {
   onChainOutput: (bytes: Uint8Array, name: string) => Promise<void>;
   onRecordReceipt: (entry: SessionReceiptEntry) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
+  onOpenFeatureCenter?: () => void;
+  onRecordFeatureUsage?: (featureId: string, label: string) => void;
+  favoriteIds?: string[];
+  onToggleFavorite?: (featureId: string) => void;
 }
 
 interface ToolOutputState {
@@ -112,6 +128,8 @@ const METADATA_LABELS: Array<{ key: keyof PdfMetadata; label: string }> = [
 export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   files,
   toolFilter,
+  requestedToolId,
+  onClearRequestedTool,
   loadingDemo,
   onAddFiles,
   onLoadDemo,
@@ -122,9 +140,14 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   onChainOutput,
   onRecordReceipt,
   onNotify,
+  onOpenFeatureCenter,
+  onRecordFeatureUsage,
+  favoriteIds = [],
+  onToggleFavorite,
 }) => {
   const [activeCategory, setActiveCategory] = useState<ToolCategoryId>('all');
   const [activeToolId, setActiveToolId] = useState<ToolId>('watermark');
+  const [showHelpInfo, setShowHelpInfo] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [output, setOutput] = useState<ToolOutputState | null>(null);
@@ -195,19 +218,31 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
 
   const filteredTools = useMemo(() => {
     const q = toolFilter.trim().toLowerCase();
-    // Instant top search always searches across all 22 tools regardless of active category pill
+    // Instant top search always searches across all 33 tools regardless of active category pill
     if (q) {
       return TOOLS.filter(
         (t) =>
           t.name.toLowerCase().includes(q) ||
           t.pillLabel.toLowerCase().includes(q) ||
           t.categoryLabel.toLowerCase().includes(q) ||
-          t.description.toLowerCase().includes(q)
+          t.description.toLowerCase().includes(q) ||
+          (t.keywords ?? []).some((k) => k.toLowerCase().includes(q))
       );
     }
     if (activeCategory === 'all') return TOOLS;
     return TOOLS.filter((t) => t.category === activeCategory);
   }, [toolFilter, activeCategory]);
+
+  // Honor Command Palette / Android Shortcut / Encrypted PDF jump requests
+  useEffect(() => {
+    if (!requestedToolId) return;
+    setActiveCategory('all');
+    setActiveToolId(requestedToolId);
+    setError(null);
+    setOutput(null);
+    setSplitSizeOutput(null);
+    onClearRequestedTool?.();
+  }, [requestedToolId, onClearRequestedTool]);
 
   // If user searches or changes category and current tool is filtered out, select first match
   useEffect(() => {
@@ -279,11 +314,21 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     [activeToolId]
   );
 
+  const activeFeatureMeta = useMemo(
+    () => getFeatureById(activeToolId),
+    [activeToolId]
+  );
+
   const handleSelectTool = (toolId: ToolId) => {
     setActiveToolId(toolId);
+    setShowHelpInfo(false);
     setError(null);
     setOutput(null);
     setSplitSizeOutput(null);
+    const meta = TOOLS.find((t) => t.id === toolId);
+    if (meta) {
+      onRecordFeatureUsage?.(toolId, meta.name);
+    }
   };
 
   const handleLoadDemoFormPdf = async () => {
@@ -779,7 +824,19 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     void executeTool();
   };
 
-  const showHeroEmpty = files.length === 0 && activeToolId !== 'imagesToPdf';
+  const showHeroEmpty =
+    files.length === 0 &&
+    activeToolId !== 'imagesToPdf' &&
+    activeToolId !== 'markdownToPdf' &&
+    activeToolId !== 'visualDiff' &&
+    activeToolId !== 'tableExtractor' &&
+    activeToolId !== 'blankDupCleaner' &&
+    activeToolId !== 'regexStudio' &&
+    activeToolId !== 'attachmentsVault' &&
+    activeToolId !== 'batchZipProcessor' &&
+    activeToolId !== 'cameraDocScanner' &&
+    activeToolId !== 'recipeVault' &&
+    activeToolId !== 'pageCanvasTemplates';
 
   return (
     <div className="space-y-6 min-w-0">
@@ -801,9 +858,21 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               ? `Matching Tools (${filteredTools.length} of ${TOOLS.length})`
               : `Offline PDF Studio (${filteredTools.length} of ${TOOLS.length} tools)`}
           </h2>
-          <span className="text-xs text-slate-500 font-mono tabular-nums">
-            {activeTool.categoryLabel}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-500 font-mono tabular-nums">
+              {activeTool.categoryLabel}
+            </span>
+            {onOpenFeatureCenter && (
+              <button
+                type="button"
+                onClick={onOpenFeatureCenter}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 rounded-lg border border-[#00E5FF]/35 bg-[#00E5FF]/10 text-xs font-semibold text-[#00E5FF] hover:bg-[#00E5FF]/18 transition-colors whitespace-nowrap"
+              >
+                <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Feature Center</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 4 Clean Category Filter Pills */}
@@ -974,7 +1043,7 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
                 </div>
               )}
             </GlassCard>
-          ) : (
+          ) : activeToolId === 'markdownToPdf' || activeToolId === 'cameraDocScanner' ? null : (
             <ActiveFileDeck
               files={files}
               multiFile={Boolean(activeTool.multiFile)}
@@ -993,15 +1062,73 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
             aria-label={`${activeTool.name} Settings`}
             className="space-y-5"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-800/80">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-slate-800/80">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                  <span>{activeTool.categoryLabel}</span>
+                  {activeFeatureMeta && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {activeFeatureMeta.inputFormats.join('/')} → {activeFeatureMeta.outputFormats.join('/')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeFeatureMeta.requiredEngine}</span>
+                    </>
+                  )}
+                </div>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-50">{activeTool.name}</h1>
-                <p className="mt-0.5 text-sm text-slate-400">{activeTool.description}</p>
+                <p className="text-sm text-slate-400">{activeTool.description}</p>
               </div>
-              <StatusBadge tone="cyan" className="self-start sm:self-center">
-                {activeTool.categoryLabel}
-              </StatusBadge>
+              <div className="flex items-center gap-2 shrink-0">
+                {onToggleFavorite && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(activeToolId)}
+                    aria-label={`${favoriteIds.includes(activeToolId) ? 'Remove favorite' : 'Favorite'} ${activeTool.name}`}
+                    aria-pressed={favoriteIds.includes(activeToolId)}
+                    className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
+                      favoriteIds.includes(activeToolId)
+                        ? 'border-amber-400/50 bg-amber-500/12 text-amber-300'
+                        : 'border-slate-700 bg-[#050816] text-slate-400 hover:text-amber-300'
+                    }`}
+                  >
+                    <Star
+                      className={`w-4 h-4 ${favoriteIds.includes(activeToolId) ? 'fill-amber-300' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowHelpInfo((prev) => !prev)}
+                  aria-expanded={showHelpInfo}
+                  aria-label={`Help and format info for ${activeTool.name}`}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border border-slate-700 bg-[#050816] text-xs font-medium text-slate-300 hover:border-[#00E5FF]/50"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-[#00E5FF]" aria-hidden="true" />
+                  <span>Help</span>
+                </button>
+              </div>
             </div>
+
+            {showHelpInfo && (
+              <div className="rounded-xl border border-slate-800 bg-[#050816]/85 p-3.5 text-xs text-slate-300 space-y-1.5">
+                <p className="font-semibold text-slate-100">
+                  Local Execution Details ({activeFeatureMeta?.requiredEngine ?? 'pdf-lib'})
+                </p>
+                <p>
+                  All processing occurs deterministically inside local device RAM with zero network uploads.
+                </p>
+                {activeFeatureMeta?.helpTips && activeFeatureMeta.helpTips.length > 0 && (
+                  <ul className="list-disc list-inside text-slate-400 space-y-0.5">
+                    {activeFeatureMeta.helpTips.map((tip, i) => (
+                      <li key={i}>{tip}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {activeToolId === 'merge' && (
               <div className="space-y-2 text-sm text-slate-300">
@@ -1520,13 +1647,111 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               }}
             />
 
+            {/* Encrypted PDF Quick-Route Notice */}
+            {primaryFile?.isEncrypted && activeToolId !== 'pdfSecurity' && activeToolId !== 'threatSanitizer' && (
+              <div className="rounded-xl border border-[#00E5FF]/40 bg-[#00E5FF]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm text-cyan-100">
+                <span>
+                  This PDF is password-protected. Unlock it with your authorized password before running page edits.
+                </span>
+                <ActionButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setActiveCategory('all');
+                    setActiveToolId('pdfSecurity');
+                  }}
+                >
+                  Open AES-256 Lock & Unlock
+                </ActionButton>
+              </div>
+            )}
+
             {/* V2.5 Self-Managed Intelligence, Conversion & True Redaction Panels */}
-            {activeTool.selfManagedPanel && (
-              <ToolsV25Panels
+            {activeTool.selfManagedPanel &&
+              !V3_TOOL_IDS.includes(activeToolId) &&
+              !V31_TOOL_IDS.includes(activeToolId) &&
+              !V32_TOOL_IDS.includes(activeToolId) &&
+              !V33_TOOL_IDS.includes(activeToolId) &&
+              !V34_TOOL_IDS.includes(activeToolId) &&
+              !V35_TOOL_IDS.includes(activeToolId) && (
+                <ToolsV25Panels
+                  activeToolId={activeToolId}
+                  files={files}
+                  primaryFile={primaryFile}
+                  onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                  onChainOutput={onChainOutput}
+                  onRecordReceipt={onRecordReceipt}
+                  onNotify={onNotify}
+                />
+              )}
+
+            {/* V3.0 Security, Forensics, EXIF, Dedup & Unicode Panels */}
+            {activeTool.selfManagedPanel && V3_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV3Panels
+                activeToolId={activeToolId}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V3.1 Visual Organizer, Bookmarks, Annotations, Markdown -> PDF & Visual Pixel Diff */}
+            {activeTool.selfManagedPanel && V31_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV31Panels
                 activeToolId={activeToolId}
                 files={files}
                 primaryFile={primaryFile}
                 onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V3.2 Table -> CSV/JSON, Blank/Dup Cleaner, Grayscale Print & Regex Studio */}
+            {activeTool.selfManagedPanel && V32_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV32Panels
+                activeToolId={activeToolId}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V3.3 Attachments Vault, Offline QR Stamp, AcroForm Builder & Preflight Auditor */}
+            {activeTool.selfManagedPanel && V33_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV33Panels
+                activeToolId={activeToolId}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V3.4 Batch ZIP Processor, Camera Document Scanner & Encrypted Local Recipe Vault */}
+            {activeTool.selfManagedPanel && V34_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV34Panels
+                activeToolId={activeToolId}
+                files={files}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V3.5 Poster Tiler, Backgrounds & Stationery Templates, Object Inspector & /PageLabels */}
+            {activeTool.selfManagedPanel && V35_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV35Panels
+                activeToolId={activeToolId}
+                primaryFile={primaryFile}
                 onChainOutput={onChainOutput}
                 onRecordReceipt={onRecordReceipt}
                 onNotify={onNotify}
@@ -1580,6 +1805,7 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               <PrivacyReceiptPanel
                 receipt={output.receipt}
                 outputFilename={output.filename}
+                outputBytes={output.bytes}
                 onDownload={() => triggerPdfDownload(output.bytes, output.filename)}
                 onChainIntoNextTool={async () => {
                   await onChainOutput(output.bytes, output.filename);
@@ -1593,6 +1819,96 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {showHeroEmpty && (
+        <GlassCard
+          role="region"
+          aria-label={`${activeTool.name} Detail Brief`}
+          className="space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                <span>{activeTool.categoryLabel}</span>
+                {activeFeatureMeta && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">
+                      {activeFeatureMeta.inputFormats.join('/')} →{' '}
+                      {activeFeatureMeta.outputFormats.join('/')}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeFeatureMeta.requiredEngine}</span>
+                  </>
+                )}
+              </div>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-50">{activeTool.name}</h3>
+              <p className="text-sm text-slate-400">{activeTool.description}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onToggleFavorite && (
+                <button
+                  type="button"
+                  onClick={() => onToggleFavorite(activeToolId)}
+                  aria-label={`${
+                    favoriteIds.includes(activeToolId) ? 'Remove favorite' : 'Favorite'
+                  } ${activeTool.name}`}
+                  aria-pressed={favoriteIds.includes(activeToolId)}
+                  className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
+                    favoriteIds.includes(activeToolId)
+                      ? 'border-amber-400/50 bg-amber-500/12 text-amber-300'
+                      : 'border-slate-700 bg-[#050816] text-slate-400 hover:text-amber-300'
+                  }`}
+                >
+                  <Star
+                    className={`w-4 h-4 ${
+                      favoriteIds.includes(activeToolId) ? 'fill-amber-300' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowHelpInfo((prev) => !prev)}
+                aria-expanded={showHelpInfo}
+                aria-label={`Help and format info for ${activeTool.name}`}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border border-slate-700 bg-[#050816] text-xs font-medium text-slate-300 hover:border-[#00E5FF]/50"
+              >
+                <HelpCircle className="w-3.5 h-3.5 text-[#00E5FF]" aria-hidden="true" />
+                <span>Help</span>
+              </button>
+              <ActionButton
+                variant="secondary"
+                size="sm"
+                loading={loadingDemo}
+                onClick={() => onLoadDemo(false)}
+              >
+                Load Demo PDF
+              </ActionButton>
+            </div>
+          </div>
+
+          {showHelpInfo && (
+            <div className="rounded-xl border border-slate-800 bg-[#050816]/85 p-3.5 text-xs text-slate-300 space-y-1.5">
+              <p className="font-semibold text-slate-100">
+                Local Execution Details ({activeFeatureMeta?.requiredEngine ?? 'pdf-lib'})
+              </p>
+              <p>
+                Load a PDF above or click &ldquo;Load Demo PDF&rdquo; to unlock settings, preview, and
+                SHA-256 export for {activeTool.name}.
+              </p>
+              {activeFeatureMeta?.helpTips && activeFeatureMeta.helpTips.length > 0 && (
+                <ul className="list-disc list-inside text-slate-400 space-y-0.5">
+                  {activeFeatureMeta.helpTips.map((tip, i) => (
+                    <li key={i}>{tip}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </GlassCard>
       )}
 
       {/* Confirmation before deleting pages */}

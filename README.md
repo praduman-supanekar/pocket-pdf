@@ -13,19 +13,19 @@
 <a href="https://github.com/praduman-supanekar/pocket-pdf/actions/workflows/ci.yml">
   <img src="https://github.com/praduman-supanekar/pocket-pdf/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
 </a>
-<img src="https://img.shields.io/badge/Release-v2.5.0-06b6d4?style=for-the-badge" alt="Release v2.5.0" />
-<img src="https://img.shields.io/badge/Tools-28%20Offline%20Tools-8b5cf6?style=for-the-badge" alt="28 Offline Tools" />
+<img src="https://img.shields.io/badge/Release-v3.6.0-06b6d4?style=for-the-badge" alt="Release v3.6.0" />
+<img src="https://img.shields.io/badge/Tools-52%20Offline%20Tools%20%C2%B7%2035%20Domains-8b5cf6?style=for-the-badge" alt="52 Offline Tools across 35 Domains" />
 <a href="./LICENSE">
   <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
 </a>
 <img src="https://img.shields.io/badge/Privacy-Zero%20Upload-10b981?style=for-the-badge" alt="Zero Upload" />
 <img src="https://img.shields.io/badge/Runtime-Zero%20Docker-0b1229?style=for-the-badge&labelColor=050816" alt="Zero Docker" />
-<img src="https://img.shields.io/badge/Tests-22%2F22%20Passing-10b981?style=for-the-badge" alt="Tests 22/22 Passing" />
+<img src="https://img.shields.io/badge/Tests-75%2F75%20Passing-10b981?style=for-the-badge" alt="Tests 75/75 Passing" />
 <img src="https://img.shields.io/badge/Termux-ARM64%20Ready-06b6d4?style=for-the-badge" alt="Termux ARM64" />
 
 <br /><br />
 
-**PocketPDF v2.5.0** is a privacy-first, open-source **28-tool Offline PDF Swiss Army Knife & Mobile PDF Reader** inspired by Stirling-PDF — powered by `pdf-lib`, lazy-loaded local-worker `pdfjs-dist`, and `fflate` to run **100% offline** in **Android Chrome PWA (with Web Share Target)**, **Termux ARM64 CLI**, and **desktop browsers** with **zero server uploads**, **zero external CDNs**, **zero Docker**, and **₹0 hosting cost**.
+**PocketPDF v3.6.0** is a privacy-first, open-source **52-tool Offline PDF Swiss Army Knife, Mobile PDF Reader & Intelligent Feature Discovery Center** — organized across **35 scalable domains** with offline intent/typo-tolerant search (`Ctrl+K`), local Favorites/Collections, powered by `pdf-lib`, `@pdf-lib/fontkit`, lazy-loaded local-worker `pdfjs-dist`, bundled `@neslinesli93/qpdf-wasm` (real ISO 32000-2 AES-256), Web Crypto AES-256-GCM, and `fflate` to run **100% offline** in **Android Chrome PWA**, **Termux ARM64 CLI**, and **desktop browsers** with **zero server uploads**, **zero external CDNs**, **zero Docker**, and **₹0 hosting cost**.
 
 </div>
 
@@ -33,59 +33,65 @@
 
 ## Why PocketPDF
 
-| Capability | **PocketPDF v2.5.0** | **Stirling-PDF (Java / Docker)** | **Online PDF Sites (iLovePDF / SmallPDF)** |
+| Capability | **PocketPDF v3.5.0** | **Stirling-PDF (Java / Docker)** | **Online PDF Sites (iLovePDF / SmallPDF)** |
 | :--- | :--- | :--- | :--- |
-| **Privacy & Uploads** | **Zero uploads** — 100% on-device memory + True Rasterized Redaction | Self-hosted server required | Uploaded to third-party cloud servers |
-| **Android / Mobile Support** | **Installable PWA + Reader (Night/Sepia/TTS) + Share Target + Termux CLI** | Heavy desktop/server web UI | Mobile web with ads &amp; paywalls |
-| **Indian Privacy & Portal Tools** | **Verhoeff Aadhaar Masking, PAN/UPI/IFSC Scanner, UPSC `<200 KB` Compress, Resume ATS** | Generic server tools | Cloud-dependent, paywalled |
-| **Docker Requirement** | **None** (pure JS/TS `pdf-lib` + lazy local `pdfjs-dist` + `fflate`) | Docker / Java 17+ required | None (cloud hosted) |
-| **Offline / Airplane Mode** | **Full offline Service Worker + bundled worker + local CLI** | Requires running LAN/localhost container | Fails offline |
+| **Privacy & Uploads** | **Zero uploads** — 100% on-device RAM + AES-256 + True Redaction + Encrypted Recipe Vault + Panic Wipe | Self-hosted server required | Uploaded to third-party cloud servers |
+| **Android / Mobile Support** | **Installable PWA + Camera Doc Scanner + Reader + Share Target + Outbound Share + Shortcuts + Termux CLI** | Heavy desktop/server web UI | Mobile web with ads &amp; paywalls |
+| **Security & Forensics** | **Real AES-256 Lock/Unlock, Vector QR/SHA-256 Seal, Preflight Audit, Object Inspector &amp; `/PageLabels`, Batch ZIP Manifest, Regex Redactor, Visual Pixel Diff, Obfuscated `/JS` &amp; XMP Scrub, EXIF/GPS Strip** | Server-side QPDF/Ghostscript | Cloud-dependent, paywalled |
+| **Docker Requirement** | **None** (`pdf-lib` + `fontkit` + local `pdfjs-dist` + bundled `qpdf-wasm` + `fflate`) | Docker / Java 17+ required | None (cloud hosted) |
+| **Offline / Airplane Mode** | **Full offline Service Worker + bundled worker &amp; `.wasm` + local CLI** | Requires running LAN/localhost container | Fails offline |
 | **Cost** | **₹0** (MIT Open Source + Free GitHub Pages) | VPS / home server hardware &amp; electricity | Freemium caps &amp; paid subscriptions |
 
 <img src="./assets/divider.svg" alt="" width="100%" />
 
-## Feature Showcase (28 Offline Tools + Mobile Reader)
+## Feature Showcase (52 Offline Tools + Mobile Reader)
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>Pages &amp; Layout (13 Tools)</h3>
+      <h3>Pages &amp; Layout (18 Tools)</h3>
       <ul>
-        <li><strong>Merge &amp; Auto-TOC Merge</strong> — Combine PDFs or prepend an auto-generated Table of Contents page.</li>
-        <li><strong>Split &amp; Extract / Split by Max Size</strong> — Extract page ranges or split under strict byte limits (200 KB / 2 MB).</li>
-        <li><strong>Split Book Spreads &amp; Interleave</strong> — Slice dual-page spreads for phones or combine duplex scanner stacks.</li>
-        <li><strong>Rotate, Delete &amp; Reorder</strong> — Fast non-destructive page manipulation.</li>
-        <li><strong>Resize, Crop, N-Up (2/4) &amp; Booklet</strong> — Standardize to A4/Letter/Legal/A5, crop margins, tile slides, or impose saddle-stitch booklets.</li>
+        <li><strong>Multi-PDF Batch ZIP Processor &amp; Poster Tiler</strong> — Process N PDFs into 1 ZIP + SHA-256 manifest, or vector-tile diagrams into `2×2` / `3×3` printable poster sheets with trim marks.</li>
+        <li><strong>Visual Page Organizer</strong> — Live offline page thumbnails to reorder, rotate, duplicate, delete, and insert blank pages in one atomic rebuild.</li>
+        <li><strong>Blank &amp; Duplicate Page Auto-Cleaner</strong> — Detects blank scanner sheets and double-fed duplicate pages locally via ink-ratio &amp; 16×16 perceptual hashing, then strips them cleanly.</li>
+        <li><strong>Bookmarks &amp; Outlines Editor</strong> — Inspect, auto-populate, and write real ISO 32000 PDF <code>/Outlines</code> navigation bookmarks.</li>
+        <li><strong>Merge, Auto-TOC Merge, Split &amp; Split by Max Size</strong> — Combine PDFs with generated TOCs, extract ranges, or chunk under strict byte limits (200 KB / 2 MB).</li>
+        <li><strong>Split Book Spreads, Interleave, Resize, Crop, N-Up (2/4) &amp; Booklet</strong> — Complete student, scanner &amp; print imposition suite.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Edit, Sign &amp; Convert (10 Tools)</h3>
+      <h3>Edit, Sign &amp; Convert (22 Tools)</h3>
       <ul>
-        <li><strong>Visual Signature Stamp</strong> — Touch-friendly Canvas Signature Pad (<em>Visual Signature — Non-Cryptographic</em>).</li>
-        <li><strong>AcroForm Inspector &amp; Filler</strong> — Fill interactive text/checkbox forms and optionally flatten permanently.</li>
-        <li><strong>Watermark, Page Numbers, Headers/Footers &amp; Bates IDs</strong> — Complete legal &amp; audit stamping suite.</li>
-        <li><strong>Images → PDF &amp; PDF → Images ZIP</strong> — Convert PNG/JPEG/WebP both ways with offline <code>fflate</code> ZIP export.</li>
-        <li><strong>PDF → TXT &amp; Markdown (.md)</strong> — Spatial text extraction with automatic heading detection.</li>
-        <li><strong>Target Size Compressor</strong> — Binary-search JPEG quality &amp; DPI for <code>&lt;200 KB</code>, <code>&lt;500 KB</code>, <code>&lt;1 MB</code>, <code>&lt;2 MB</code> portals.</li>
+        <li><strong>Camera Document Scanner + Backgrounds &amp; Stationery Templates</strong> — Mobile rear-camera auto-crop scanner plus printable Ruled, Graph Grid, Dot Grid, and Cornell Study Notes PDFs.</li>
+        <li><strong>PDF Attachments Vault &amp; Offline Vector QR Stamp</strong> — Inspect/ZIP/embed/strip <code>/EmbeddedFiles</code> and stamp zero-dependency ISO 18004 vector QR + SHA-256 verification seals.</li>
+        <li><strong>Interactive AcroForm Builder &amp; Filler</strong> — Add native text boxes, checkboxes, and dropdown menus to any PDF, fill values locally, and flatten permanently.</li>
+        <li><strong>PDF Table → CSV &amp; JSON + Grayscale / Ink-Saver Print</strong> — Reconstruct financial ledger tables to RFC-4180 CSV/JSON and convert color PDFs for toner-saving monochrome print.</li>
+        <li><strong>Markdown ↔ PDF, Annotations Lab &amp; Unicode Font Stamp</strong> — Two-way Markdown conversion, comment/link stripping, and Indic/CJK <code>.ttf</code>/<code>.otf</code> stamping.</li>
+        <li><strong>Image Extract &amp; EXIF/GPS Audit, Size Breakdown, SHA-256 Dedup &amp; QPDF Repair</strong> — Lossless EXIF strip, duplicate image collapse, linearization &amp; PDF 1.4 downgrade.</li>
+        <li><strong>Visual Sign, Bates IDs, Images ↔ PDF &amp; Target Size Compressor</strong> — Legal stamping, ZIP image export &amp; binary-search portal compression (<code>&lt;200 KB</code>–<code>2 MB</code>).</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Privacy, Redaction &amp; Intelligence (5 Tools)</h3>
+      <h3>Security, Privacy &amp; Developer Tools (12 Tools)</h3>
       <ul>
-        <li><strong>Indian PII Scanner &amp; True Rasterized Redaction</strong> — Real <strong>Verhoeff</strong> Aadhaar validation + Masked Aadhaar Mode (blacks out first 8 digits), PAN, IFSC, UPI, Mobile, Email, and <strong>Luhn</strong> Card detection; rasterizes pixels to destroy text streams and proves <code>0</code> leaks post-redaction.</li>
-        <li><strong>Resume ATS Readiness (0–100)</strong> — Detects image-only scanned resumes, portal file size limits, contact extractability, and metadata leaks.</li>
-        <li><strong>PDF Text &amp; Amount Diff</strong> — Line-by-line diff highlighting altered invoice/contract currency amounts.</li>
-        <li><strong>Metadata Inspector &amp; Scrub + Object-Stream Optimize</strong> — Strip hidden metadata fingerprints and repack structures.</li>
+        <li><strong>Object Structure Inspector &amp; ISO <code>/PageLabels</code> Editor</strong> — Enumerate indirect PDF objects &amp; font tables (JSON export) and set native Roman/Decimal logical page labels.</li>
+        <li><strong>Encrypted Local Recipe Vault (AES-256-GCM)</strong> — Seal custom multi-step automation recipes locally with PBKDF2-SHA256 (100k) + AES-256-GCM and portable <code>.vault.json</code> backups compatible with Termux CLI.</li>
+        <li><strong>AES-256 Lock &amp; Authorized Unlock</strong> — Real ISO 32000-2 AES-256 encryption with granular permissions and cipher inspection via bundled <code>qpdf-wasm</code>.</li>
+        <li><strong>Print, Accessibility &amp; Portal Preflight Auditor</strong> — Audits PDF version, uniform geometry, font embedding, WCAG/PDF-UA tags &amp; portal gates (0–100 score + JSON export).</li>
+        <li><strong>Regex Extractor &amp; Permanent Redactor</strong> — Extract GSTIN, currency amounts, phones, emails, dates, or custom regex to CSV/JSON — or permanently burn redactions with 0-leak proof.</li>
+        <li><strong>Visual Pixel Diff &amp; PDF Text/Amount Diff</strong> — Compare two PDFs pixel-by-pixel with a crimson change heatmap and line-by-line currency diff.</li>
+        <li><strong>Threat Scan, XMP &amp; Deep Scrub + Indian PII &amp; Resume ATS</strong> — Catches hex-obfuscated <code>/#4A#53</code> JS, shadow <code>%%EOF</code>, Verhoeff Aadhaar masking &amp; 0–100 ATS scoring.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>Mobile PDF Reader &amp; Privacy Proof</h3>
+      <h3>Vault UX, Portable Pipelines &amp; Privacy Proof</h3>
       <ul>
-        <li><strong>Offline Mobile PDF Reader</strong> — Smooth page navigation, Fit-to-Width zoom, <strong>Night Mode</strong> (dark inversion), <strong>Sepia Mode</strong>, in-document text search, and <strong>Offline Text-to-Speech</strong>.</li>
-        <li><strong>Batch Pipeline Recipes</strong> — Chain multiple operations atomically with step-by-step latency logs.</li>
-        <li><strong>SHA-256 Privacy Proof Receipt</strong> — Deterministic Input &amp; Output SHA-256 hashes proving <strong>0 bytes uploaded</strong>.</li>
+        <li><strong>Universal <code>Ctrl+K</code> Command Palette &amp; Vault Panic Wipe</strong> — Fuzzy-jump across all 46 tools and instantly zeroize loaded RAM buffers (<code>bytes.fill(0)</code>) + Share Inbox cache.</li>
+        <li><strong>Offline Mobile PDF Reader</strong> — Smooth page navigation, Fit-to-Width zoom, <strong>Night Mode</strong>, <strong>Sepia Mode</strong>, text search, and <strong>Offline TTS</strong>.</li>
+        <li><strong>Batch Pipeline &amp; CLI Recipes</strong> — Chain multiple operations in browser or via <code>node cli.mjs run recipe.json</code> with <code>--json</code> output.</li>
+        <li><strong>SHA-256 Privacy Proof Receipt</strong> — Deterministic Input &amp; Output SHA-256 hashes + native Android Share proving <strong>0 bytes uploaded</strong>.</li>
       </ul>
     </td>
   </tr>
@@ -97,10 +103,10 @@
 
 ```mermaid
 flowchart LR
-    A["Local File / Android Share Sheet"] --> B["pdf-lib + Lazy Local pdfjs-dist + fflate"]
-    B --> C["28 Tools · Reader · PII Redaction · ATS · Diff"]
-    C --> D["Post-Redaction Audit + SHA-256 Receipt"]
-    D --> E["Local Download · 0 Bytes Uploaded"]
+    A["Local File / Share Sheet / LaunchQueue"] --> B["Magic-Byte Guard + pdf-lib + fontkit + pdfjs-dist + qpdf-wasm"]
+    B --> C["33 Tools · AES-256 · Threat/XMP Scrub · EXIF · Dedup · PII"]
+    C --> D["SHA-256 Privacy Receipt + RAM Zeroization"]
+    D --> E["Local Download / Native Share · 0 Bytes Uploaded"]
 ```
 
 <img src="./assets/divider.svg" alt="" width="100%" />

@@ -663,4 +663,9 @@ export async function createSamplePdf(
 }
 
 export * from './pdfEngineV2';
+export * from './pdfEngineV31';
+export * from './pdfEngineV32';
+export * from './pdfEngineV33';
+export * from './pdfEngineV34';
+export * from './pdfEngineV35';
 

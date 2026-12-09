@@ -28,6 +28,45 @@ export function triggerPdfDownload(bytes: Uint8Array, filename: string): void {
   triggerFileDownload(bytes, safeName, 'application/pdf');
 }
 
+export function canShareFileNative(filename = 'document.pdf', mimeType = 'application/pdf'): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File === 'undefined') {
+    return false;
+  }
+  if (typeof navigator.canShare !== 'function') return false;
+  try {
+    const probe = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], filename, { type: mimeType });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+export async function sharePdfNative(
+  bytes: Uint8Array,
+  filename: string
+): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+  if (!canShareFileNative(safeName, 'application/pdf')) {
+    return 'unsupported';
+  }
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const file = new File([copy.buffer], safeName, { type: 'application/pdf' });
+  try {
+    await navigator.share({
+      title: safeName,
+      text: 'Processed 100% locally with PocketPDF',
+      files: [file],
+    });
+    return 'shared';
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return 'cancelled';
+    }
+    return 'unsupported';
+  }
+}
+
 /**
  * Generates two crisp demo PNG slides locally via HTML5 Canvas so users can test
  * Images-to-PDF in 1 click without needing image files on disk.

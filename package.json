@@ -1,7 +1,7 @@
 {
   "name": "pocket-pdf",
   "private": false,
-  "version": "2.5.0",
+  "version": "3.6.0",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -13,10 +13,12 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/tests/pdfEngine.test.ts",
+    "test": "tsx --test src/tests/pdfEngine.test.ts src/tests/featureDiscovery.test.ts",
     "bench": "tsx src/bench.ts"
   },
   "dependencies": {
+    "@neslinesli93/qpdf-wasm": "^0.3.1",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",

@@ -3,17 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { CommandPalette } from './components/CommandPalette';
 import { LayoutShell } from './components/LayoutShell';
-import { MetadataInspectorView } from './components/MetadataInspectorView';
-import { PdfViewer } from './components/PdfViewer';
-import { PipelineBuilder } from './components/PipelineBuilder';
-import { PrivacyReceiptsView } from './components/PrivacyReceiptsView';
 import { ToolsWorkbench } from './components/ToolsWorkbench';
+import { TOOLS, type ToolId } from './components/toolRegistry';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { ToastStack } from './components/ui/ToastStack';
-import { createSamplePdf, inspectPdf } from './core/pdfEngine';
+import { verifyMagicBytes } from './core/forensicsV3';
+import {
+  getFeatureById,
+  type FeatureCategoryId,
+  type FeatureRegistryItem,
+} from './core/featureRegistry';
+import { createSamplePdf, inspectPdf, type PdfInspection } from './core/pdfEngine';
 import { computeSha256 } from './core/privacyProof';
+import { usePersonalization } from './hooks/usePersonalization';
 import type {
   LoadedPdfFile,
   NavSection,
@@ -22,15 +27,122 @@ import type {
   ToastTone,
 } from './types/session';
 
+// Lazy-loaded heavy secondary workspaces to keep Android startup memory minimal
+const FeatureCenterView = lazy(() =>
+  import('./components/FeatureCenterView').then((m) => ({ default: m.FeatureCenterView }))
+);
+const PdfViewer = lazy(() =>
+  import('./components/PdfViewer').then((m) => ({ default: m.PdfViewer }))
+);
+const PipelineBuilder = lazy(() =>
+  import('./components/PipelineBuilder').then((m) => ({ default: m.PipelineBuilder }))
+);
+const PrivacyReceiptsView = lazy(() =>
+  import('./components/PrivacyReceiptsView').then((m) => ({ default: m.PrivacyReceiptsView }))
+);
+const MetadataInspectorView = lazy(() =>
+  import('./components/MetadataInspectorView').then((m) => ({ default: m.MetadataInspectorView }))
+);
+
+const SectionLoader = () => (
+  <div
+    role="status"
+    className="rounded-2xl border border-slate-800/80 bg-[#0b1229]/75 p-8 text-center text-sm text-slate-400"
+  >
+    Loading workspace locally…
+  </div>
+);
+
+const EMPTY_LOCKED_INSPECTION = (byteLength: number): PdfInspection => ({
+  pageCount: 0,
+  byteLength,
+  metadata: {
+    title: null,
+    author: null,
+    subject: null,
+    creator: null,
+    producer: null,
+    keywords: null,
+    creationDate: null,
+    modificationDate: null,
+  },
+  pageDimensions: [],
+});
+
+async function parsePdfBytesSafely(
+  bytes: Uint8Array,
+  name: string,
+  isDemo = false
+): Promise<{ ok: true; file: LoadedPdfFile } | { ok: false; reason: string }> {
+  const magic = verifyMagicBytes(bytes, name);
+  if (!magic.isValidPdf) {
+    return { ok: false, reason: magic.warning ?? `"${name}" is not a valid PDF document.` };
+  }
+
+  const sha256 = await computeSha256(bytes);
+  try {
+    const inspection = await inspectPdf(bytes);
+    return {
+      ok: true,
+      file: {
+        id: `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        bytes,
+        sha256,
+        inspection,
+        isDemo,
+        isEncrypted: false,
+      },
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    const hasEncryptDict = /\/Encrypt\b/.test(
+      new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.byteLength, 262144)))
+    );
+    if (/encrypt/i.test(msg) || hasEncryptDict) {
+      return {
+        ok: true,
+        file: {
+          id: `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          bytes,
+          sha256,
+          inspection: EMPTY_LOCKED_INSPECTION(bytes.byteLength),
+          isDemo,
+          isEncrypted: true,
+        },
+      };
+    }
+    return {
+      ok: false,
+      reason: `"${name}" has damaged PDF structure. Try repairing it in "Size Breakdown, Dedup & Repair" or verify the file.`,
+    };
+  }
+}
+
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('studio');
   const [toolFilter, setToolFilter] = useState('');
+  const [requestedToolId, setRequestedToolId] = useState<ToolId | null>(null);
+  const [requestedCategoryId, setRequestedCategoryId] = useState<FeatureCategoryId | null>(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [files, setFiles] = useState<LoadedPdfFile[]>([]);
   const [sessionReceipts, setSessionReceipts] = useState<SessionReceiptEntry[]>([]);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmClearFilesOpen, setConfirmClearFilesOpen] = useState(false);
   const [confirmClearReceiptsOpen, setConfirmClearReceiptsOpen] = useState(false);
+  const [confirmPanicWipeOpen, setConfirmPanicWipeOpen] = useState(false);
+
+  const {
+    state: personalization,
+    toggleFavorite,
+    togglePinned,
+    recordUsage,
+    createCollection,
+    toggleInCollection,
+    removeCollection,
+  } = usePersonalization();
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -44,41 +156,124 @@ export default function App() {
     }, 4500);
   }, []);
 
-  const handleAddFiles = useCallback(
-    async (fileList: FileList) => {
+  // Global Ctrl+K / Cmd+K shortcut for Universal Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Honor Android Home-Screen Shortcut deep links (?tool=piiRedactor / ?view=features / ?feature=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view') as NavSection | null;
+    const toolParam = params.get('tool') as ToolId | null;
+    const featureParam = params.get('feature');
+
+    if (
+      viewParam &&
+      ['studio', 'features', 'reader', 'pipeline', 'receipts', 'metadata'].includes(viewParam)
+    ) {
+      setActiveSection(viewParam);
+    }
+    if (toolParam && TOOLS.some((t) => t.id === toolParam)) {
+      setActiveSection('studio');
+      setRequestedToolId(toolParam);
+    }
+    if (featureParam) {
+      const feat = getFeatureById(featureParam);
+      if (feat?.launchTarget.kind === 'tool') {
+        setActiveSection('studio');
+        setRequestedToolId(feat.launchTarget.toolId);
+      } else if (feat?.launchTarget.kind === 'view') {
+        setActiveSection(feat.launchTarget.section);
+      }
+    }
+  }, []);
+
+  const ingestFileArray = useCallback(
+    async (incoming: File[]) => {
       const loaded: LoadedPdfFile[] = [];
-      for (const file of Array.from(fileList)) {
+      let encryptedCount = 0;
+
+      for (const file of incoming) {
         try {
           const buffer = await file.arrayBuffer();
           const bytes = new Uint8Array(buffer);
-          const [inspection, sha256] = await Promise.all([inspectPdf(bytes), computeSha256(bytes)]);
-          loaded.push({
-            id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: file.name,
-            bytes,
-            sha256,
-            inspection,
-            isDemo: false,
-          });
+          const parsed = await parsePdfBytesSafely(bytes, file.name, false);
+          if (parsed.ok) {
+            loaded.push(parsed.file);
+            if (parsed.file.isEncrypted) encryptedCount += 1;
+          } else {
+            notify('error', 'Invalid or Unreadable File', parsed.reason);
+          }
         } catch {
-          notify(
-            'error',
-            'Unreadable PDF',
-            `"${file.name}" could not be parsed. Ensure it is an unencrypted PDF.`
-          );
+          notify('error', 'Read Error', `Unable to read "${file.name}" from local storage.`);
         }
       }
+
       if (loaded.length > 0) {
         setFiles((prev) => [...prev, ...loaded]);
-        notify(
-          'success',
-          loaded.length === 1 ? 'PDF Loaded Locally' : `${loaded.length} PDFs Loaded Locally`,
-          'Computed SHA-256 digest in memory · 0 bytes uploaded.'
-        );
+        if (encryptedCount > 0) {
+          setActiveSection('studio');
+          setRequestedToolId('pdfSecurity');
+          notify(
+            'info',
+            'Encrypted PDF Loaded Locally',
+            'Routed to AES-256 Lock & Unlock — enter your authorized password to unlock.'
+          );
+        } else {
+          notify(
+            'success',
+            loaded.length === 1 ? 'PDF Loaded Locally' : `${loaded.length} PDFs Loaded Locally`,
+            'Magic-byte verified & SHA-256 hashed in memory · 0 bytes uploaded.'
+          );
+        }
       }
     },
     [notify]
   );
+
+  const handleAddFiles = useCallback(
+    async (fileList: FileList) => {
+      await ingestFileArray(Array.from(fileList));
+    },
+    [ingestFileArray]
+  );
+
+  // OS File Handler API (launchQueue) when user taps "Open with PocketPDF"
+  useEffect(() => {
+    const win = window as unknown as {
+      launchQueue?: {
+        setConsumer: (
+          cb: (params: { files?: Array<{ getFile: () => Promise<File> }> }) => void
+        ) => void;
+      };
+    };
+    if (!win.launchQueue?.setConsumer) return;
+    win.launchQueue.setConsumer((launchParams) => {
+      if (!launchParams.files || launchParams.files.length === 0) return;
+      void (async () => {
+        const openedFiles: File[] = [];
+        for (const handle of launchParams.files!) {
+          try {
+            openedFiles.push(await handle.getFile());
+          } catch {
+            // Skip unreadable handle
+          }
+        }
+        if (openedFiles.length > 0) {
+          await ingestFileArray(openedFiles);
+        }
+      })();
+    });
+  }, [ingestFileArray]);
 
   // Receive PDFs shared into PocketPDF via Android Web Share Target
   useEffect(() => {
@@ -100,21 +295,9 @@ export default function App() {
           const rawName = fileRes.headers.get('X-PocketPDF-Filename');
           const name = rawName ? decodeURIComponent(rawName) : 'shared-document.pdf';
           const bytes = new Uint8Array(await fileRes.arrayBuffer());
-          try {
-            const [inspection, sha256] = await Promise.all([
-              inspectPdf(bytes),
-              computeSha256(bytes),
-            ]);
-            imported.push({
-              id: `shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              name,
-              bytes,
-              sha256,
-              inspection,
-              isDemo: false,
-            });
-          } catch {
-            // Skip unreadable shared entries
+          const parsed = await parsePdfBytesSafely(bytes, name, false);
+          if (parsed.ok) {
+            imported.push(parsed.file);
           }
           await inbox.delete(key);
         }
@@ -152,6 +335,7 @@ export default function App() {
           sha256,
           inspection,
           isDemo: true,
+          isEncrypted: false,
         };
         setFiles((prev) => (addSecond ? [...prev, demoFile] : [demoFile]));
         notify(
@@ -172,18 +356,10 @@ export default function App() {
     async (items: Array<{ name: string; bytes: Uint8Array; isDemo: boolean }>) => {
       const prepared: LoadedPdfFile[] = [];
       for (const item of items) {
-        const [inspection, sha256] = await Promise.all([
-          inspectPdf(item.bytes),
-          computeSha256(item.bytes),
-        ]);
-        prepared.push({
-          id: `demo-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: item.name,
-          bytes: item.bytes,
-          sha256,
-          inspection,
-          isDemo: item.isDemo,
-        });
+        const parsed = await parsePdfBytesSafely(item.bytes, item.name, item.isDemo);
+        if (parsed.ok) {
+          prepared.push(parsed.file);
+        }
       }
       if (prepared.length > 0) {
         setFiles(prepared);
@@ -198,7 +374,11 @@ export default function App() {
   );
 
   const handleRemoveFile = useCallback((id: string) => {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
+    setFiles((prev) => {
+      const target = prev.find((f) => f.id === id);
+      if (target) target.bytes.fill(0);
+      return prev.filter((f) => f.id !== id);
+    });
   }, []);
 
   const handleMoveFile = useCallback((index: number, direction: -1 | 1) => {
@@ -214,22 +394,27 @@ export default function App() {
 
   const handleChainOutput = useCallback(
     async (bytes: Uint8Array, name: string) => {
-      const [inspection, sha256] = await Promise.all([inspectPdf(bytes), computeSha256(bytes)]);
-      setFiles([
-        {
-          id: `chained-${Date.now()}`,
-          name,
-          bytes,
-          sha256,
-          inspection,
-          isDemo: false,
-        },
-      ]);
-      notify(
-        'info',
-        'Output Chained as Active Input',
-        `"${name}" is ready for your next local operation.`
-      );
+      const parsed = await parsePdfBytesSafely(bytes, name, false);
+      if (!parsed.ok) {
+        notify('error', 'Cannot Chain Output', parsed.reason);
+        return;
+      }
+      setFiles([parsed.file]);
+      if (parsed.file.isEncrypted) {
+        setActiveSection('studio');
+        setRequestedToolId('pdfSecurity');
+        notify(
+          'info',
+          'Encrypted Output Chained as Active Input',
+          `"${name}" is loaded in AES-256 Lock & Unlock ready for authorized decryption.`
+        );
+      } else {
+        notify(
+          'info',
+          'Output Chained as Active Input',
+          `"${name}" is ready for your next local operation.`
+        );
+      }
     },
     [notify]
   );
@@ -239,16 +424,66 @@ export default function App() {
   }, []);
 
   const confirmClearFiles = () => {
+    for (const f of files) f.bytes.fill(0);
     setFiles([]);
     setConfirmClearFilesOpen(false);
-    notify('info', 'Session Cleared', 'All in-memory documents were removed from the active deck.');
+    notify('info', 'Session Cleared', 'All in-memory document buffers were zeroized and removed.');
   };
 
   const confirmClearReceipts = () => {
+    for (const r of sessionReceipts) r.bytes.fill(0);
     setSessionReceipts([]);
     setConfirmClearReceiptsOpen(false);
-    notify('info', 'Receipt History Cleared', 'Session SHA-256 history was cleared from memory.');
+    notify('info', 'Receipt History Cleared', 'Session SHA-256 history was zeroized from memory.');
   };
+
+  // Vault Panic Wipe (PPDF-103): Zeroize every loaded PDF + receipt byte buffer & purge Share Inbox cache
+  const confirmPanicWipe = async () => {
+    let wipedBytes = 0;
+    for (const f of files) {
+      wipedBytes += f.bytes.byteLength;
+      f.bytes.fill(0);
+    }
+    for (const r of sessionReceipts) {
+      wipedBytes += r.bytes.byteLength;
+      r.bytes.fill(0);
+    }
+    setFiles([]);
+    setSessionReceipts([]);
+    setToolFilter('');
+    setConfirmPanicWipeOpen(false);
+
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      try {
+        await caches.delete('pocketpdf-share-inbox');
+      } catch {
+        // Cache Storage unavailable
+      }
+    }
+
+    notify(
+      'success',
+      'Vault Panic Wipe Complete',
+      wipedBytes > 0
+        ? `Zeroized ${wipedBytes.toLocaleString()} bytes in RAM and purged share inbox cache.`
+        : 'All session state and share inbox cache cleared cleanly.'
+    );
+  };
+
+  const handleLaunchFeature = useCallback(
+    (item: FeatureRegistryItem) => {
+      if (item.launchTarget.kind === 'tool') {
+        setActiveSection('studio');
+        setToolFilter('');
+        setRequestedToolId(item.launchTarget.toolId);
+        recordUsage(item.id, item.name);
+      } else if (item.launchTarget.kind === 'view') {
+        setActiveSection(item.launchTarget.section);
+        recordUsage(item.id, item.name);
+      }
+    },
+    [recordUsage]
+  );
 
   return (
     <>
@@ -257,6 +492,8 @@ export default function App() {
         onSelectSection={setActiveSection}
         toolFilter={toolFilter}
         onToolFilterChange={setToolFilter}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        onRequestPanicWipe={() => setConfirmPanicWipeOpen(true)}
         receiptCount={sessionReceipts.length}
         loadedFileCount={files.length}
       >
@@ -264,6 +501,8 @@ export default function App() {
           <ToolsWorkbench
             files={files}
             toolFilter={toolFilter}
+            requestedToolId={requestedToolId}
+            onClearRequestedTool={() => setRequestedToolId(null)}
             loadingDemo={loadingDemo}
             onAddFiles={handleAddFiles}
             onLoadDemo={handleLoadDemo}
@@ -274,65 +513,102 @@ export default function App() {
             onChainOutput={handleChainOutput}
             onRecordReceipt={handleRecordReceipt}
             onNotify={notify}
+            onOpenFeatureCenter={() => setActiveSection('features')}
+            onRecordFeatureUsage={recordUsage}
+            favoriteIds={personalization.favorites}
+            onToggleFavorite={toggleFavorite}
           />
         )}
 
-        {activeSection === 'reader' && (
-          <PdfViewer
-            files={files}
-            loadingDemo={loadingDemo}
-            onAddFiles={handleAddFiles}
-            onLoadDemo={handleLoadDemo}
-            onNotify={notify}
-          />
-        )}
+        <Suspense fallback={<SectionLoader />}>
+          {activeSection === 'features' && (
+            <FeatureCenterView
+              personalization={personalization}
+              requestedCategoryId={requestedCategoryId}
+              onClearRequestedCategory={() => setRequestedCategoryId(null)}
+              onToggleFavorite={toggleFavorite}
+              onTogglePinned={togglePinned}
+              onCreateCollection={createCollection}
+              onToggleInCollection={toggleInCollection}
+              onRemoveCollection={removeCollection}
+              onLaunchFeature={handleLaunchFeature}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            />
+          )}
 
-        {activeSection === 'pipeline' && (
-          <PipelineBuilder
-            files={files}
-            loadingDemo={loadingDemo}
-            onAddFiles={handleAddFiles}
-            onLoadDemo={handleLoadDemo}
-            onRemoveFile={handleRemoveFile}
-            onMoveFile={handleMoveFile}
-            onRequestClearSession={() => setConfirmClearFilesOpen(true)}
-            onChainOutput={handleChainOutput}
-            onRecordReceipt={handleRecordReceipt}
-            onNotify={notify}
-          />
-        )}
+          {activeSection === 'reader' && (
+            <PdfViewer
+              files={files}
+              loadingDemo={loadingDemo}
+              onAddFiles={handleAddFiles}
+              onLoadDemo={handleLoadDemo}
+              onNotify={notify}
+            />
+          )}
 
-        {activeSection === 'receipts' && (
-          <PrivacyReceiptsView
-            receipts={sessionReceipts}
-            onGoToStudio={() => setActiveSection('studio')}
-            onChainOutput={handleChainOutput}
-            onClearReceipts={() => setConfirmClearReceiptsOpen(true)}
-          />
-        )}
+          {activeSection === 'pipeline' && (
+            <PipelineBuilder
+              files={files}
+              loadingDemo={loadingDemo}
+              onAddFiles={handleAddFiles}
+              onLoadDemo={handleLoadDemo}
+              onRemoveFile={handleRemoveFile}
+              onMoveFile={handleMoveFile}
+              onRequestClearSession={() => setConfirmClearFilesOpen(true)}
+              onChainOutput={handleChainOutput}
+              onRecordReceipt={handleRecordReceipt}
+              onNotify={notify}
+            />
+          )}
 
-        {activeSection === 'metadata' && (
-          <MetadataInspectorView
-            files={files}
-            loadingDemo={loadingDemo}
-            onAddFiles={handleAddFiles}
-            onLoadDemo={handleLoadDemo}
-            onRemoveFile={handleRemoveFile}
-            onMoveFile={handleMoveFile}
-            onRequestClearSession={() => setConfirmClearFilesOpen(true)}
-            onChainOutput={handleChainOutput}
-            onRecordReceipt={handleRecordReceipt}
-            onNotify={notify}
-          />
-        )}
+          {activeSection === 'receipts' && (
+            <PrivacyReceiptsView
+              receipts={sessionReceipts}
+              onGoToStudio={() => setActiveSection('studio')}
+              onChainOutput={handleChainOutput}
+              onClearReceipts={() => setConfirmClearReceiptsOpen(true)}
+            />
+          )}
+
+          {activeSection === 'metadata' && (
+            <MetadataInspectorView
+              files={files}
+              loadingDemo={loadingDemo}
+              onAddFiles={handleAddFiles}
+              onLoadDemo={handleLoadDemo}
+              onRemoveFile={handleRemoveFile}
+              onMoveFile={handleMoveFile}
+              onRequestClearSession={() => setConfirmClearFilesOpen(true)}
+              onChainOutput={handleChainOutput}
+              onRecordReceipt={handleRecordReceipt}
+              onNotify={notify}
+            />
+          )}
+        </Suspense>
       </LayoutShell>
+
+      <CommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        onLaunchFeature={handleLaunchFeature}
+        onSelectSection={setActiveSection}
+        onJumpToCategory={(catId) => {
+          setRequestedCategoryId(catId);
+          setActiveSection('features');
+        }}
+        onLoadDemo={() => void handleLoadDemo(false)}
+        onRequestPanicWipe={() => setConfirmPanicWipeOpen(true)}
+        hasActiveData={files.length > 0 || sessionReceipts.length > 0}
+        favoriteIds={personalization.favorites}
+        recentIds={personalization.recentIds}
+      />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <ConfirmDialog
         open={confirmClearFilesOpen}
         title="Clear Active Session Files?"
-        description="This removes all loaded PDFs from browser memory. Your original files on disk remain completely untouched."
+        description="This overwrites loaded PDF buffers in memory with zeroes and clears the active deck. Your original files on disk remain completely untouched."
         confirmLabel="Clear Session"
         cancelLabel="Cancel"
         destructive={true}
@@ -343,12 +619,23 @@ export default function App() {
       <ConfirmDialog
         open={confirmClearReceiptsOpen}
         title="Clear Privacy Receipt History?"
-        description="This removes all recorded SHA-256 session receipts and cached output previews from memory."
+        description="This zeroizes all recorded SHA-256 session receipts and output buffers from memory."
         confirmLabel="Clear History"
         cancelLabel="Keep Receipts"
         destructive={true}
         onCancel={() => setConfirmClearReceiptsOpen(false)}
         onConfirm={confirmClearReceipts}
+      />
+
+      <ConfirmDialog
+        open={confirmPanicWipeOpen}
+        title="Execute Vault Panic Wipe?"
+        description="Immediately zeroes all loaded PDF buffers and output receipts in RAM, clears session state, and purges any Android Share Inbox cache. Original files on your device remain untouched."
+        confirmLabel="Zeroize & Wipe Vault"
+        cancelLabel="Cancel"
+        destructive={true}
+        onCancel={() => setConfirmPanicWipeOpen(false)}
+        onConfirm={() => void confirmPanicWipe()}
       />
     </>
   );
