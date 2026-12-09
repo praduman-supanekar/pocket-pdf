@@ -13,19 +13,19 @@
 <a href="https://github.com/praduman-supanekar/pocket-pdf/actions/workflows/ci.yml">
   <img src="https://github.com/praduman-supanekar/pocket-pdf/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
 </a>
-<img src="https://img.shields.io/badge/Release-v3.6.0-06b6d4?style=for-the-badge" alt="Release v3.6.0" />
-<img src="https://img.shields.io/badge/Tools-52%20Offline%20Tools%20%C2%B7%2035%20Domains-8b5cf6?style=for-the-badge" alt="52 Offline Tools across 35 Domains" />
+<img src="https://img.shields.io/badge/Release-v4.3.0-06b6d4?style=for-the-badge" alt="Release v4.3.0" />
+<img src="https://img.shields.io/badge/Tools-100%20Offline%20Tools%20%C2%B7%2035%20Domains-8b5cf6?style=for-the-badge" alt="100 Offline Tools across 35 Domains" />
 <a href="./LICENSE">
   <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
 </a>
 <img src="https://img.shields.io/badge/Privacy-Zero%20Upload-10b981?style=for-the-badge" alt="Zero Upload" />
 <img src="https://img.shields.io/badge/Runtime-Zero%20Docker-0b1229?style=for-the-badge&labelColor=050816" alt="Zero Docker" />
-<img src="https://img.shields.io/badge/Tests-75%2F75%20Passing-10b981?style=for-the-badge" alt="Tests 75/75 Passing" />
+<img src="https://img.shields.io/badge/Tests-123%2F123%20Passing-10b981?style=for-the-badge" alt="Tests 123/123 Passing" />
 <img src="https://img.shields.io/badge/Termux-ARM64%20Ready-06b6d4?style=for-the-badge" alt="Termux ARM64" />
 
 <br /><br />
 
-**PocketPDF v3.6.0** is a privacy-first, open-source **52-tool Offline PDF Swiss Army Knife, Mobile PDF Reader & Intelligent Feature Discovery Center** — organized across **35 scalable domains** with offline intent/typo-tolerant search (`Ctrl+K`), local Favorites/Collections, powered by `pdf-lib`, `@pdf-lib/fontkit`, lazy-loaded local-worker `pdfjs-dist`, bundled `@neslinesli93/qpdf-wasm` (real ISO 32000-2 AES-256), Web Crypto AES-256-GCM, and `fflate` to run **100% offline** in **Android Chrome PWA**, **Termux ARM64 CLI**, and **desktop browsers** with **zero server uploads**, **zero external CDNs**, **zero Docker**, and **₹0 hosting cost**.
+**PocketPDF v4.3.0** is a privacy-first, open-source **100-Tool Offline PDF Productivity Platform, Mobile PDF Reader & Intelligent Feature Discovery Center** — organized across **35 scalable domains** with offline intent/typo-tolerant search (`Ctrl+K`), local Favorites/Collections, Web Crypto ECDSA P-256 / PAdES signing, SHA-256 Merkle Tree chain-of-custody certificates, offline extractive summarization, Otsu OCR-prep, CMYK preflight, legal exhibit & clause risk tools, powered by `pdf-lib`, `@pdf-lib/fontkit`, lazy-loaded local-worker `pdfjs-dist`, bundled `@neslinesli93/qpdf-wasm` (real ISO 32000-2 AES-256), Web Crypto AES-256-GCM, and `fflate` to run **100% offline** in **Android Chrome PWA**, **Termux ARM64 CLI**, and **desktop browsers** with **zero server uploads**, **zero external CDNs**, **zero Docker**, and **₹0 hosting cost**.
 
 </div>
 

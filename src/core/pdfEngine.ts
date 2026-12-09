@@ -668,4 +668,10 @@ export * from './pdfEngineV32';
 export * from './pdfEngineV33';
 export * from './pdfEngineV34';
 export * from './pdfEngineV35';
+export * from './pdfEngineV40';
+export * from './pdfEngineV41';
+export * from './pdfEngineV42';
+export * from './pdfEngineV43';
+
+
 

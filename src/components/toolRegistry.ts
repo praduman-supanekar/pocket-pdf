@@ -1,38 +1,52 @@
 import React from 'react';
 import {
+  Accessibility,
   ArrowLeft,
+  ArrowUpDown,
   BarChart3,
+  Barcode,
   Bookmark,
   BookOpen,
   Braces,
+  Calculator,
   Camera,
   ClipboardCheck,
   Columns2,
   Combine,
   Contrast,
+  CopyCheck,
   Crop,
   Eraser,
+  Eye,
   EyeOff,
+  FileArchive,
   FileCode2,
   FileDiff,
   FileImage,
   FileInput,
+  FileJson,
   FileMinus2,
   FilePlus2,
+  FileSearch,
   FileSpreadsheet,
   FileText,
   FolderArchive,
+  FolderEdit,
   Gauge,
+  Gavel,
+  GraduationCap,
   Grid2x2,
   Grid3x3,
   HardDriveDownload,
   Hash,
+  Highlighter,
   ImageDown,
   Images,
   KeyRound,
   Languages,
   Layers,
   LayoutGrid,
+  Link2,
   ListOrdered,
   Lock,
   Maximize2,
@@ -42,11 +56,18 @@ import {
   Paperclip,
   PenTool,
   QrCode,
+  Receipt,
+  RefreshCw,
   Regex,
   RotateCw,
+  Ruler,
+  Scan,
   ScanEye,
   Scissors,
   ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   SplitSquareHorizontal,
   Stamp,
   Table2,
@@ -106,7 +127,55 @@ export type ToolId =
   | 'pdfTextDiff'
   | 'visualDiff'
   | 'scrubMetadata'
-  | 'optimize';
+  | 'optimize'
+  | 'reverseOddEven'
+  | 'vectorStampStudio'
+  | 'pdfToDocx'
+  | 'csvJsonToPdf'
+  | 'realAnnotator'
+  | 'whiteoutTextBox'
+  | 'stepAndRepeat'
+  | 'prepressMarksGutter'
+  | 'acroFormMailMerge'
+  | 'acroFormSchemaCloner'
+  | 'accessibilityFixer'
+  | 'einkDyslexiaOptimizer'
+  | 'barcodeStamper'
+  | 'qrBadgeMaker'
+  | 'modernImageToPdf'
+  | 'officeDocBuilder'
+  | 'academicBuilder'
+  | 'pdfLayersLab'
+  | 'perspectiveDewarp'
+  | 'selectiveDpiDownsampler'
+  | 'pdfaArchivalConverter'
+  | 'smartBatchRenamer'
+  | 'watermarkScrubber'
+  | 'autoHyperlinkDetector'
+  | 'padesCryptoSigner'
+  | 'formCalcEngine'
+  | 'legalExhibitBinder'
+  | 'contractRiskHighlighter'
+  | 'forensicsTimelineLab'
+  | 'linearizeCleanRebuild'
+  | 'cadScaleGridOverlay'
+  | 'antiLeakTiledWatermark'
+  | 'tocOutlineExtractor'
+  | 'readabilityStatsLab'
+  | 'bilingualParallelBuilder'
+  | 'smartChunkSplitterZip'
+  | 'extractiveSummarizer'
+  | 'bilingualGlossaryTool'
+  | 'ocrPrepEnhancer'
+  | 'fontCompatibilityAuditor'
+  | 'inkCoverageEstimator'
+  | 'presentationDeckBuilder'
+  | 'internalLinkBuilder'
+  | 'orientationNormalizer'
+  | 'reviewNotesMarginAdder'
+  | 'multiPdfSearchIndexer'
+  | 'merkleAuditPackager'
+  | 'docRulesTaggerEngine';
 
 export type ToolCategoryId = 'all' | 'pages' | 'edit' | 'convert' | 'privacy';
 
@@ -129,7 +198,7 @@ export interface ToolDefinition {
 }
 
 export const TOOL_CATEGORIES: ToolCategoryDef[] = [
-  { id: 'all', label: 'All (52)' },
+  { id: 'all', label: 'All (100)' },
   { id: 'pages', label: 'Pages' },
   { id: 'edit', label: 'Edit & Sign' },
   { id: 'convert', label: 'Convert' },
@@ -716,4 +785,590 @@ export const TOOLS: ToolDefinition[] = [
       'Repack PDF structures with compressed object streams and report exact byte savings.',
     icon: Minimize2,
   },
+  // Part 1 (v4.0) — 12 Offline Core Editing, Forms, Prepress & Accessibility Tools
+  {
+    id: 'reverseOddEven',
+    name: 'Reverse & Odd/Even Extractor',
+    pillLabel: 'Reverse / Odd-Even',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Reverse page order or extract Odd / Even / Reversed-Even pages for effortless manual duplex printing.',
+    keywords: ['reverse', 'odd', 'even', 'duplex', 'flip', 'order', 'pages'],
+    selfManagedPanel: true,
+    icon: ArrowUpDown,
+  },
+  {
+    id: 'stepAndRepeat',
+    name: 'Step-and-Repeat Label Sheet',
+    pillLabel: 'Card / Label Sheet',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Impose one business card, ticket, or sticker page into a 2×4, 3×3, or 4×5 printable sheet with dashed cut guides.',
+    keywords: ['step and repeat', 'business card', 'labels', 'stickers', 'tickets', 'multi-up', 'sheet'],
+    selfManagedPanel: true,
+    icon: Grid3x3,
+  },
+  {
+    id: 'prepressMarksGutter',
+    name: 'Prepress Trim Marks & Duplex Gutter',
+    pillLabel: 'Prepress & Gutter',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Add print-shop corner trim marks, registration crosshairs, bleed boxes, and mirrored duplex book-binding gutters.',
+    keywords: ['prepress', 'trim marks', 'crop marks', 'bleed', 'gutter', 'binding', 'duplex', 'print'],
+    selfManagedPanel: true,
+    icon: Ruler,
+  },
+  {
+    id: 'vectorStampStudio',
+    name: 'Vector Stamp & Seal Studio',
+    pillLabel: 'Vector Stamps',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Apply crisp double-bordered vector rubber stamps (APPROVED, CONFIDENTIAL, PAID, DRAFT, VOID, or Custom) with timestamps.',
+    keywords: ['stamp', 'seal', 'approved', 'paid', 'confidential', 'draft', 'void', 'rubber stamp'],
+    selfManagedPanel: true,
+    icon: Stamp,
+  },
+  {
+    id: 'realAnnotator',
+    name: 'ISO Highlight & Sticky-Note Annotator',
+    pillLabel: 'Annotate PDF',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Embed genuine ISO 32000 /Highlight, /Underline, /StrikeOut (/QuadPoints) and /Text sticky-note annotations.',
+    keywords: ['highlight', 'underline', 'strikeout', 'sticky note', 'comment', 'annotate', 'review'],
+    selfManagedPanel: true,
+    icon: Highlighter,
+  },
+  {
+    id: 'whiteoutTextBox',
+    name: 'Whiteout Eraser & Text Box',
+    pillLabel: 'Whiteout & Text',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Mask typos or outdated figures with an opaque vector whiteout patch and place styled replacement text directly over it.',
+    keywords: ['whiteout', 'eraser', 'cover', 'patch', 'replace text', 'textbox', 'edit'],
+    selfManagedPanel: true,
+    icon: Eraser,
+  },
+  {
+    id: 'acroFormMailMerge',
+    name: 'AcroForm CSV/JSON Batch Mail-Merge',
+    pillLabel: 'Form Mail-Merge',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Bulk-fill an interactive AcroForm PDF from CSV/JSON rows and export every filled document + SHA-256 manifest in 1 ZIP.',
+    keywords: ['mail merge', 'bulk fill', 'acroform', 'csv', 'batch forms', 'certificates', 'zip'],
+    selfManagedPanel: true,
+    icon: FolderArchive,
+  },
+  {
+    id: 'acroFormSchemaCloner',
+    name: 'AcroForm Schema JSON & Cloner',
+    pillLabel: 'Form Schema Clone',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Export interactive form field coordinates/options to JSON and clone the entire AcroForm layout onto another PDF.',
+    keywords: ['schema', 'clone form', 'acroform json', 'export fields', 'template form'],
+    selfManagedPanel: true,
+    icon: CopyCheck,
+  },
+  {
+    id: 'pdfToDocx',
+    name: 'PDF → Word (.docx) & Clean TXT',
+    pillLabel: 'PDF → Word .docx',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Convert PDF documents into standards-compliant OOXML Microsoft Word (.docx) and clean plain text 100% offline.',
+    keywords: ['word', 'docx', 'doc', 'ooxml', 'export word', 'convert to word', 'txt'],
+    selfManagedPanel: true,
+    icon: FileText,
+  },
+  {
+    id: 'csvJsonToPdf',
+    name: 'CSV / JSON Table → Styled PDF',
+    pillLabel: 'CSV/JSON → PDF',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Turn CSV spreadsheets or JSON arrays into cleanly wrapped, zebra-striped, auto-paginated vector PDF tables.',
+    keywords: ['csv to pdf', 'json to pdf', 'spreadsheet', 'table generator', 'report', 'excel'],
+    selfManagedPanel: true,
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'accessibilityFixer',
+    name: 'Accessibility (PDF-UA) Inspector & Fixer',
+    pillLabel: 'PDF-UA A11y Fix',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Audit /Lang, /Info Title, /DisplayDocTitle, /MarkInfo, /Tabs /S & /StructTreeRoot readiness and fix metadata locally.',
+    keywords: ['accessibility', 'pdf-ua', 'wcag', 'screen reader', 'lang', 'structtree', 'a11y'],
+    selfManagedPanel: true,
+    icon: Accessibility,
+  },
+  {
+    id: 'einkDyslexiaOptimizer',
+    name: 'E-Ink & Dyslexia Reading Optimizer',
+    pillLabel: 'E-Ink / Dyslexia',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Boost contrast for Kindle/Kobo E-Ink screens or apply dyslexia-friendly warm cream, pastel blue, or soft mint paper tints.',
+    keywords: ['e-ink', 'kindle', 'kobo', 'dyslexia', 'cream tint', 'high contrast', 'glare', 'reading'],
+    selfManagedPanel: true,
+    icon: Eye,
+  },
+  // Part 2 (v4.1) — 12 Offline Conversion, Barcodes, Image Optimization, PDF/A & Office/Academic Tools
+  {
+    id: 'barcodeStamper',
+    name: 'Code-128 & EAN-13 Linear Barcode Stamper',
+    pillLabel: 'Linear Barcodes',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Generate crisp ISO Code-128B or EAN-13 vector barcodes as standalone 4×2" shipping labels or stamped onto any PDF.',
+    keywords: ['barcode', 'code128', 'ean13', 'shipping', 'label', 'sku', 'inventory', 'linear'],
+    selfManagedPanel: true,
+    icon: Barcode,
+  },
+  {
+    id: 'qrBadgeMaker',
+    name: 'UPI / Wi-Fi / vCard QR Badge Maker',
+    pillLabel: 'UPI & Wi-Fi QR',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Generate printable A5 vector QR standees for UPI Pay, Guest Wi-Fi auto-connect, or vCard business contacts 100% offline.',
+    keywords: ['upi', 'qr', 'wifi', 'vcard', 'contact', 'standee', 'payment', 'gpay', 'phonepe', 'badge'],
+    selfManagedPanel: true,
+    icon: QrCode,
+  },
+  {
+    id: 'modernImageToPdf',
+    name: 'WebP / SVG / BMP / GIF → PDF Converter',
+    pillLabel: 'WebP/SVG → PDF',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Convert modern WebP, vector SVG, BMP, GIF, PNG, and JPEG images into cleanly fitted multi-page PDFs locally.',
+    keywords: ['webp', 'svg', 'bmp', 'gif', 'image to pdf', 'vector', 'photo', 'convert'],
+    selfManagedPanel: true,
+    icon: FileImage,
+  },
+  {
+    id: 'officeDocBuilder',
+    name: 'GST Invoice, Rent Receipt & Certificate Builder',
+    pillLabel: 'GST / Receipt / Cert',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Build ready-to-share Indian GST Tax Invoices (CGST/SGST/IGST), HRA Rent Receipts, and landscape Certificates offline.',
+    keywords: ['gst', 'invoice', 'tax', 'billing', 'rent receipt', 'hra', 'certificate', 'award', 'business'],
+    selfManagedPanel: true,
+    icon: Receipt,
+  },
+  {
+    id: 'academicBuilder',
+    name: 'Academic Cover Sheet & Citation Builder',
+    pillLabel: 'Academic / Bib',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Generate APA, IEEE, or MLA cover sheets, abstracts, and hanging-indent reference lists — standalone or wrapping your loaded PDF.',
+    keywords: ['academic', 'research', 'apa', 'ieee', 'mla', 'citation', 'bibliography', 'cover sheet', 'abstract', 'thesis'],
+    selfManagedPanel: true,
+    icon: GraduationCap,
+  },
+  {
+    id: 'pdfLayersLab',
+    name: 'PDF Layers (/OCG) Inspector & Flattener',
+    pillLabel: 'PDF Layers /OCG',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Inspect ISO 32000 Optional Content Groups (/OCG), toggle default ON/OFF visibility, or flatten and strip layer metadata.',
+    keywords: ['layers', 'ocg', 'ocproperties', 'cad', 'blueprint', 'flatten layers', 'optional content'],
+    selfManagedPanel: true,
+    icon: Layers,
+  },
+  {
+    id: 'perspectiveDewarp',
+    name: '4-Corner Perspective Dewarp & Auto-Crop',
+    pillLabel: 'Perspective Dewarp',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Rectify skewed camera photos of receipts or contracts using 4-corner inverse perspective warp and export an upright A4 PDF.',
+    keywords: ['perspective', 'dewarp', 'skew', 'deskew', 'camera', 'quad', 'rectify', 'crop', 'scan'],
+    selfManagedPanel: true,
+    icon: Scan,
+  },
+  {
+    id: 'selectiveDpiDownsampler',
+    name: 'Selective Image DPI Downsampler (72–150 DPI)',
+    pillLabel: 'DPI Downsampler',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Downsample heavy scanned PDFs to exact 72, 96, 120, or 150 DPI with optional RGB-to-Grayscale conversion and quality control.',
+    keywords: ['dpi', 'downsample', '72 dpi', '96 dpi', '150 dpi', 'compress', 'shrink', 'grayscale', 'smaller'],
+    selfManagedPanel: true,
+    icon: SlidersHorizontal,
+  },
+  {
+    id: 'pdfaArchivalConverter',
+    name: 'ISO PDF/A-2b Strict Archival Converter',
+    pillLabel: 'PDF/A-2b Archive',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Embed ISO 19005-2 XMP pdfaid:part=2 metadata, GTS_PDFA1 sRGB OutputIntents, /MarkInfo, and strip prohibited JavaScript actions.',
+    keywords: ['pdfa', 'pdf/a', 'pdf/a-2b', 'archive', 'archival', 'iso 19005', 'compliance', 'long term'],
+    selfManagedPanel: true,
+    icon: FileArchive,
+  },
+  {
+    id: 'smartBatchRenamer',
+    name: 'Smart Content Batch Renamer & CSV Indexer',
+    pillLabel: 'Batch Renamer',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Auto-extract Dates, Invoice/Ref IDs, and GSTINs from multiple PDFs to batch-rename files and export a ZIP + CSV/JSON index.',
+    keywords: ['rename', 'batch rename', 'csv index', 'organize', 'auto rename', 'invoice', 'manifest', 'zip'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FolderEdit,
+  },
+  {
+    id: 'watermarkScrubber',
+    name: 'Standard Watermark & Overlay Scrubber',
+    pillLabel: 'Watermark Scrub',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Safely strip standard ISO /Watermark & /Stamp annotations and named watermark /XObject overlays while keeping vector text clean.',
+    keywords: ['remove watermark', 'watermark scrub', 'clean overlay', 'remove stamp', 'draft', 'xobject'],
+    selfManagedPanel: true,
+    icon: Eraser,
+  },
+  {
+    id: 'autoHyperlinkDetector',
+    name: 'Auto-Hyperlink Detector (/URI Links)',
+    pillLabel: 'Auto-Hyperlinks',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Scan PDF text for plain URLs and email addresses and embed real clickable ISO 32000 /URI Link annotations with optional underline.',
+    keywords: ['hyperlink', 'links', 'clickable', 'url', 'email', 'mailto', 'uri', 'auto link'],
+    selfManagedPanel: true,
+    icon: Link2,
+  },
+  // Part 3 (v4.2) — 12 Offline Security, Legal/Business Trust, Forensics, Interactive Editing & Automation Tools
+  {
+    id: 'padesCryptoSigner',
+    name: 'Cryptographic ECDSA / PAdES Signer & Verifier',
+    pillLabel: 'PAdES ECDSA Sign',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Sign PDFs cryptographically via Web Crypto ECDSA P-256 + SHA-256 with tamper-evident seals, ISO /Sig metadata, and instant offline verification.',
+    keywords: ['pades', 'ecdsa', 'digital signature', 'cryptographic sign', 'verify signature', 'x509', 'tamper', 'certificate'],
+    selfManagedPanel: true,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'formCalcEngine',
+    name: 'Interactive PDF Form Auto-Calculation Engine',
+    pillLabel: 'Form Auto-Calc',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Compute SUM, AVG, PRD, MIN, or MAX across numeric AcroForm fields and embed ISO 32000 /AA /C AFSimple_Calculate JavaScript actions.',
+    keywords: ['form calculation', 'auto calc', 'sum', 'acroform math', 'expense form', 'afsimple_calculate', 'formula'],
+    selfManagedPanel: true,
+    icon: Calculator,
+  },
+  {
+    id: 'legalExhibitBinder',
+    name: 'Legal Court Exhibit Index & Bates Binder',
+    pillLabel: 'Legal Exhibit Binder',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Compile multiple PDFs into a court-ready Exhibit Binder with SHA-256 Chain-of-Custody cover index, continuous Bates stamps, and /Outlines bookmarks.',
+    keywords: ['legal', 'exhibit', 'court binder', 'bates', 'index', 'litigation', 'chain of custody', 'docket'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: Gavel,
+  },
+  {
+    id: 'contractRiskHighlighter',
+    name: 'Clause & Keyword Risk Highlighter',
+    pillLabel: 'Clause Risk Scan',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Scan contracts offline for Indemnity, Auto-Renewal, Limitation of Liability, Non-Compete, and custom clauses, and burn ISO /Highlight annotations.',
+    keywords: ['contract', 'clause', 'risk', 'indemnity', 'auto-renewal', 'liability', 'non-compete', 'legal review', 'highlight'],
+    selfManagedPanel: true,
+    icon: Highlighter,
+  },
+  {
+    id: 'forensicsTimelineLab',
+    name: 'Deep PDF Forensics & Tamper Timeline Auditor',
+    pillLabel: 'Forensics Timeline',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Audit incremental %%EOF revisions, /JavaScript triggers, /OpenAction, timestamp paradoxes, and toolchain divergence with a 0–100 Trust Score.',
+    keywords: ['forensics', 'tamper', 'timeline', 'eof', 'revisions', 'trust score', 'audit', 'javascript', 'openaction'],
+    selfManagedPanel: true,
+    icon: FileSearch,
+  },
+  {
+    id: 'linearizeCleanRebuild',
+    name: 'Incremental Save Cleaner & Clean Rebuild',
+    pillLabel: 'Clean Rebuild',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Rebuild strictly reachable pages into a fresh PDF object graph with compressed object streams, stripping shadow %%EOF incremental saves and orphans.',
+    keywords: ['clean rebuild', 'incremental save', 'strip revisions', 'eof', 'linearize', 'orphan objects', 'sanitize'],
+    selfManagedPanel: true,
+    icon: RefreshCw,
+  },
+  {
+    id: 'cadScaleGridOverlay',
+    name: 'CAD Measurement Ruler & Scale Grid Overlay',
+    pillLabel: 'CAD Ruler & Grid',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Overlay calibrated mm or inch edge rulers, translucent architectural scale grids, and exact page dimension callout badges.',
+    keywords: ['cad', 'ruler', 'scale grid', 'measurement', 'mm', 'inch', 'blueprint', 'engineering', 'dimensions'],
+    selfManagedPanel: true,
+    icon: Ruler,
+  },
+  {
+    id: 'antiLeakTiledWatermark',
+    name: 'Anti-Leak Tiled Forensic Watermark Deterrent',
+    pillLabel: 'Anti-Leak Tiles',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Tile diagonal brick-offset recipient deterrent watermarks across every page and embed a SHA-256 forensic trace ID inside the PDF Catalog.',
+    keywords: ['anti-leak', 'forensic watermark', 'tiled watermark', 'recipient tracking', 'deterrent', 'confidential', 'drm'],
+    selfManagedPanel: true,
+    icon: ShieldAlert,
+  },
+  {
+    id: 'tocOutlineExtractor',
+    name: 'PDF Table of Contents (TOC) & Outline Extractor',
+    pillLabel: 'TOC Extractor',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Extract embedded ISO 32000 /Outlines bookmark hierarchies (or infer spatial headings) and export structured Markdown, CSV, or JSON.',
+    keywords: ['toc', 'table of contents', 'outlines', 'bookmarks extract', 'headings', 'markdown', 'csv'],
+    selfManagedPanel: true,
+    icon: BookOpen,
+  },
+  {
+    id: 'readabilityStatsLab',
+    name: 'Reading Time, Word Frequency & Readability Analyzer',
+    pillLabel: 'Readability Stats',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Compute word counts, Flesch Reading Ease, Flesch-Kincaid Grade Level, silent/speaking minutes, and Top 15 keywords completely offline.',
+    keywords: ['readability', 'reading time', 'word count', 'flesch', 'grade level', 'keyword frequency', 'stats', 'analytics'],
+    selfManagedPanel: true,
+    icon: BarChart3,
+  },
+  {
+    id: 'bilingualParallelBuilder',
+    name: 'Offline Bilingual Parallel Side-by-Side Builder',
+    pillLabel: 'Parallel Spreads',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Pair two PDFs (Original + Translation or Revision A + B) into synchronized A4 Landscape side-by-side spreads with labeled headers.',
+    keywords: ['bilingual', 'parallel', 'side by side', 'translation', 'spread', 'dual column', 'compare print'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: Columns2,
+  },
+  {
+    id: 'smartChunkSplitterZip',
+    name: 'Batch Split by Bookmarks or Every N Pages (ZIP)',
+    pillLabel: 'Split Bookmarks/N',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Split large PDFs automatically by top-level /Outlines bookmarks or every N pages into an offline ZIP archive with SHA-256 split-manifest.json.',
+    keywords: ['split by bookmarks', 'split every n pages', 'batch split', 'chapters zip', 'chunk splitter', 'manifest'],
+    selfManagedPanel: true,
+    icon: Scissors,
+  },
+  // Part 4 (v4.3) — Final 12 Offline Intelligence, OCR-Prep, Preflight, Layout & Chain-of-Custody Tools (100 Tools Milestone)
+  {
+    id: 'extractiveSummarizer',
+    name: 'Offline Extractive Summarizer & Executive Brief',
+    pillLabel: 'Extractive Brief',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Condense long PDFs offline using deterministic TF-IDF + position sentence scoring and export Markdown or a clean Executive Brief PDF.',
+    keywords: ['summary', 'summarize', 'executive brief', 'extractive', 'tldr', 'key takeaways', 'digest', 'offline ai'],
+    selfManagedPanel: true,
+    icon: Sparkles,
+  },
+  {
+    id: 'bilingualGlossaryTool',
+    name: 'Offline Bilingual Glossary & Phrase Mapper',
+    pillLabel: 'Bilingual Glossary',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Annotate legal, financial, and office terms with offline English-to-Marathi/Hindi Latin or custom glossary equivalents and export a reference PDF.',
+    keywords: ['glossary', 'bilingual', 'translate', 'marathi', 'hindi', 'terminology', 'phrase replacer', 'dictionary'],
+    selfManagedPanel: true,
+    icon: Languages,
+  },
+  {
+    id: 'ocrPrepEnhancer',
+    name: 'Scanned PDF OCR-Prep & Otsu Binarizer',
+    pillLabel: 'OCR-Prep Otsu',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Apply per-page Adaptive Otsu Binarization to erase grey scanner shadows and produce crisp high-contrast B&W PDFs ready for OCR.',
+    keywords: ['ocr prep', 'otsu', 'binarize', 'denoise', 'scan cleanup', 'black and white', 'threshold', 'shadow removal'],
+    selfManagedPanel: true,
+    icon: ScanEye,
+  },
+  {
+    id: 'fontCompatibilityAuditor',
+    name: 'PDF Font & Encoding Compatibility Auditor',
+    pillLabel: 'Font Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Inspect every page /Resources /Font dictionary to verify embedded Type0/TrueType fonts, Standard-14 compliance, and Print-Safe Score.',
+    keywords: ['fonts', 'encoding', 'embedded fonts', 'subset', 'print safe', 'preflight', 'type0', 'truetype'],
+    selfManagedPanel: true,
+    icon: Type,
+  },
+  {
+    id: 'inkCoverageEstimator',
+    name: 'Print CMYK Ink Coverage & TAC Estimator',
+    pillLabel: 'CMYK Ink & TAC',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Measure per-page Cyan, Magenta, Yellow, and Black toner percentages and flag offset-print Total Area Coverage (TAC > 300%) warnings.',
+    keywords: ['cmyk', 'ink coverage', 'tac', 'toner', 'print cost', 'preflight', 'offset print', 'saturation'],
+    selfManagedPanel: true,
+    icon: Contrast,
+  },
+  {
+    id: 'presentationDeckBuilder',
+    name: 'PDF Presentation Deck Transitions & Kiosk Builder',
+    pillLabel: 'Slide Transitions',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Embed ISO 32000 /Trans slide transitions (Fade, Dissolve, Wipe, Push), optional kiosk /Dur auto-advance, and /PageMode /FullScreen.',
+    keywords: ['presentation', 'slides', 'transitions', 'kiosk', 'fullscreen', 'deck', 'fade', 'auto advance'],
+    selfManagedPanel: true,
+    icon: SlidersHorizontal,
+  },
+  {
+    id: 'internalLinkBuilder',
+    name: 'Interactive Internal /GoTo Navigation Bar Builder',
+    pillLabel: 'Internal Nav Bar',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Stamp clickable ISO 32000 /GoTo footer navigation buttons (First, Prev, Next, Last) on every page for instant jump navigation.',
+    keywords: ['goto', 'internal links', 'navigation bar', 'prev next', 'interactive pdf', 'jump links', 'buttons'],
+    selfManagedPanel: true,
+    icon: Link2,
+  },
+  {
+    id: 'orientationNormalizer',
+    name: 'Page Orientation Auto-Normalizer',
+    pillLabel: 'Fix Orientation',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Detect effective page dimensions across mixed scans and selectively rotate mismatched pages into uniform Portrait or Landscape.',
+    keywords: ['orientation', 'portrait', 'landscape', 'normalize', 'auto rotate', 'mixed pages', 'uniform'],
+    selfManagedPanel: true,
+    icon: RotateCw,
+  },
+  {
+    id: 'reviewNotesMarginAdder',
+    name: 'Review Notes & Cornell Margin Expander',
+    pillLabel: 'Notes Margin',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Expand page width or height with a clean ruled Right or Bottom review gutter ideal for stylus annotations, study notes, and redlines.',
+    keywords: ['notes margin', 'cornell notes', 'review gutter', 'margin expander', 'stylus', 'study', 'ruled lines'],
+    selfManagedPanel: true,
+    icon: NotebookPen,
+  },
+  {
+    id: 'multiPdfSearchIndexer',
+    name: 'Multi-PDF Cross-Document Search & Concordance',
+    pillLabel: 'Multi-PDF Search',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Full-text search across multiple loaded PDFs simultaneously, inspect page-level context snippets, and export a Concordance CSV.',
+    keywords: ['multi pdf search', 'cross document', 'concordance', 'full text search', 'keyword index', 'batch search', 'csv'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FileSearch,
+  },
+  {
+    id: 'merkleAuditPackager',
+    name: 'SHA-256 Merkle Tree Manifest & Certificate',
+    pillLabel: 'Merkle Audit Proof',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Hash a batch of documents into a tamper-evident binary SHA-256 Merkle Root, generating a Chain-of-Custody Certificate PDF and JSON proof.',
+    keywords: ['merkle tree', 'merkle root', 'sha256', 'chain of custody', 'batch audit', 'evidence', 'certificate', 'integrity'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'docRulesTaggerEngine',
+    name: 'Offline Document Auto-Classifier & Metadata Tagger',
+    pillLabel: 'Auto-Classify & Tag',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Deterministically classify invoices, legal contracts, resumes, KYC, and papers offline and embed /Subject and /Keywords metadata tags.',
+    keywords: ['classify', 'auto tag', 'document category', 'metadata tags', 'rules engine', 'organize', 'taxonomy'],
+    selfManagedPanel: true,
+    icon: ClipboardCheck,
+  },
 ];
+

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocketpdf-offline-v10';
+const CACHE_NAME = 'pocketpdf-offline-v14';
 const SHARE_INBOX_CACHE = 'pocketpdf-share-inbox';
 const CORE_ASSETS = [
   './',

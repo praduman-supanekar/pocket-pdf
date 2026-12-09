@@ -65,6 +65,10 @@ import { ToolsV32Panels, V32_TOOL_IDS } from './ToolsV32Panels';
 import { ToolsV33Panels, V33_TOOL_IDS } from './ToolsV33Panels';
 import { ToolsV34Panels, V34_TOOL_IDS } from './ToolsV34Panels';
 import { ToolsV35Panels, V35_TOOL_IDS } from './ToolsV35Panels';
+import { ToolsV40Panels, V40_TOOL_IDS } from './ToolsV40Panels';
+import { ToolsV41Panels, V41_TOOL_IDS } from './ToolsV41Panels';
+import { ToolsV42Panels, V42_TOOL_IDS } from './ToolsV42Panels';
+import { ToolsV43Panels, V43_TOOL_IDS } from './ToolsV43Panels';
 import {
   TOOLS,
   TOOL_CATEGORIES,
@@ -836,7 +840,26 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     activeToolId !== 'batchZipProcessor' &&
     activeToolId !== 'cameraDocScanner' &&
     activeToolId !== 'recipeVault' &&
-    activeToolId !== 'pageCanvasTemplates';
+    activeToolId !== 'pageCanvasTemplates' &&
+    activeToolId !== 'csvJsonToPdf' &&
+    activeToolId !== 'acroFormMailMerge' &&
+    activeToolId !== 'barcodeStamper' &&
+    activeToolId !== 'qrBadgeMaker' &&
+    activeToolId !== 'modernImageToPdf' &&
+    activeToolId !== 'officeDocBuilder' &&
+    activeToolId !== 'academicBuilder' &&
+    activeToolId !== 'pdfLayersLab' &&
+    activeToolId !== 'perspectiveDewarp' &&
+    activeToolId !== 'smartBatchRenamer' &&
+    activeToolId !== 'formCalcEngine' &&
+    activeToolId !== 'legalExhibitBinder' &&
+    activeToolId !== 'contractRiskHighlighter' &&
+    activeToolId !== 'bilingualParallelBuilder' &&
+    activeToolId !== 'extractiveSummarizer' &&
+    activeToolId !== 'bilingualGlossaryTool' &&
+    activeToolId !== 'multiPdfSearchIndexer' &&
+    activeToolId !== 'merkleAuditPackager' &&
+    activeToolId !== 'docRulesTaggerEngine';
 
   return (
     <div className="space-y-6 min-w-0">
@@ -1752,6 +1775,57 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               <ToolsV35Panels
                 activeToolId={activeToolId}
                 primaryFile={primaryFile}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V4.0 Part 1 — 12 Core Editing, Forms, Prepress & Accessibility Tools */}
+            {activeTool.selfManagedPanel && V40_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV40Panels
+                activeToolId={activeToolId}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V4.1 Part 2 — 12 Conversion, Barcodes, Image Optimization, PDF/A & Office/Academic Tools */}
+            {activeTool.selfManagedPanel && V41_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV41Panels
+                activeToolId={activeToolId}
+                files={files}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V4.2 Part 3 — 12 Security, Legal/Business Trust, Forensics, Interactive Editing & Automation Tools */}
+            {activeTool.selfManagedPanel && V42_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV42Panels
+                activeToolId={activeToolId}
+                files={files}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                onChainOutput={onChainOutput}
+                onRecordReceipt={onRecordReceipt}
+                onNotify={onNotify}
+              />
+            )}
+
+            {/* V4.3 Part 4 — Final 12 Intelligence, OCR-Prep, Preflight, Layout & Chain-of-Custody Tools */}
+            {activeTool.selfManagedPanel && V43_TOOL_IDS.includes(activeToolId) && (
+              <ToolsV43Panels
+                activeToolId={activeToolId}
+                files={files}
+                primaryFile={primaryFile}
+                onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
                 onChainOutput={onChainOutput}
                 onRecordReceipt={onRecordReceipt}
                 onNotify={onNotify}

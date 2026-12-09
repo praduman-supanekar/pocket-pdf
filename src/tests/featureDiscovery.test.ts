@@ -24,7 +24,7 @@ import {
 } from '../core/personalization';
 import { TOOLS } from '../components/toolRegistry';
 
-test('D1. Feature Registry covers all 52 Studio tools + 35 domain categories with unique IDs', () => {
+test('D1. Feature Registry covers all Studio tools + 35 domain categories with unique IDs', () => {
   assert.ok(FEATURE_CATEGORIES.length >= 35, 'Expected at least 35 domain categories');
 
   const ids = new Set<string>();

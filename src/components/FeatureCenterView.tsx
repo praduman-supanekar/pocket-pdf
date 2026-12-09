@@ -306,7 +306,8 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
                 aria-hidden="true"
               />
               <input
-                type="search"
+                type="text"
+                role="searchbox"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

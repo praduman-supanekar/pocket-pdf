@@ -165,7 +165,8 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
                 aria-hidden="true"
               />
               <input
-                type="search"
+                type="text"
+                role="searchbox"
                 value={toolFilter}
                 onChange={(e) => handleSearchInput(e.target.value)}
                 placeholder={`Filter ${TOOLS.length} tools...`}

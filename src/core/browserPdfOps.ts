@@ -14,6 +14,48 @@ import {
   computeBitHashHammingDistance,
   type GrayscalePrintMode,
 } from './pdfEngineV32';
+import {
+  addRealPdfAnnotations,
+  applyEinkDyslexiaFilterToRgba,
+  buildOfflineDocxFromPages,
+  type EinkDyslexiaMode,
+  type OfflineDocxBuildResult,
+  type PdfAnnotationSpec,
+} from './pdfEngineV40';
+import {
+  embedClickableUriLinksOnPdf,
+  extractUrlsAndEmailsFromText,
+  packSmartRenamedBatchZip,
+  warpPerspectiveRgba,
+  type DetectedLinkRegion,
+  type PerspectiveQuad,
+  type SmartRenamedEntry,
+  type SmartRenameInputDoc,
+} from './pdfEngineV41';
+import {
+  analyzeDocumentReadability,
+  extractPdfOutlinesTree,
+  formatOutlinesToMarkdownAndCsv,
+  scanPagesForClauseRisks,
+  type ClauseRiskHit,
+  type ExtractedOutlineNode,
+  type ReadabilityStatsReport,
+} from './pdfEngineV42';
+import {
+  applyGlossaryTranslation,
+  applyOtsuBinarizeAndDenoiseRgba,
+  classifyAndTagDocument,
+  computeRgbaInkCoverage,
+  embedDocumentClassificationTagsInPdf,
+  searchAcrossIndexedDocuments,
+  summarizeDocumentExtractive,
+  type ClassificationResult,
+  type ConcordanceHit,
+  type ExtractiveSummaryResult,
+  type GlossaryPair,
+  type GlossaryTranslationResult,
+  type InkCoverageMetrics,
+} from './pdfEngineV43';
 import { packFilesToZip, type ZipFileEntry } from './zipUtils';
 
 export { packFilesToZip, type ZipFileEntry };
@@ -1089,3 +1131,936 @@ export async function convertPdfToGrayscalePrint(
     await loadingTask.destroy();
   }
 }
+
+/**
+ * Extracts structured lines from a PDF via pdfjs-dist and builds a real offline .docx (OOXML)
+ * plus clean plain text with zero server uploads.
+ */
+export async function convertPdfToOfflineDocx(
+  buffer: Uint8Array,
+  options?: { title?: string; includePageBreaks?: boolean; includePageHeaders?: boolean }
+): Promise<OfflineDocxBuildResult> {
+  const extracted = await extractPdfSpatialText(buffer);
+  return buildOfflineDocxFromPages(
+    extracted.pages.map((p) => ({
+      pageNumber: p.pageNumber,
+      lines: p.lines,
+      rawText: p.text,
+    })),
+    options
+  );
+}
+
+export interface EinkDyslexiaPdfResult {
+  bytes: Uint8Array;
+  beforeBytes: number;
+  afterBytes: number;
+  pageCount: number;
+  mode: EinkDyslexiaMode;
+}
+
+/**
+ * Renders PDF pages locally and applies E-Ink crisp contrast or Dyslexia low-glare paper tinting
+ * (warm cream, pastel blue, mint, or high-contrast dark ink).
+ */
+export async function convertPdfForEinkDyslexia(
+  buffer: Uint8Array,
+  options: { mode: EinkDyslexiaMode; scale?: number; quality?: number }
+): Promise<EinkDyslexiaPdfResult> {
+  const scale = Math.min(2.2, Math.max(1.0, options.scale ?? 1.55));
+  const quality = Math.min(0.95, Math.max(0.5, options.quality ?? 0.86));
+
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcPdfLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcPdfLib.getPages();
+    const canvas = document.createElement('canvas');
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      applyEinkDyslexiaFilterToRgba(frame.data, options.mode);
+      ctx.putImageData(frame, 0, 0);
+
+      const jpgBytes = await canvasToUint8Array(canvas, 'image/jpeg', quality);
+      const embedded = await outPdf.embedJpg(jpgBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const outPage = outPdf.addPage([dim.width, dim.height]);
+      outPage.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const outBytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    return {
+      bytes: outBytes,
+      beforeBytes: buffer.byteLength,
+      afterBytes: outBytes.byteLength,
+      pageCount: pdfJsDoc.numPages,
+      mode: options.mode,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/* ============================================================================
+ * PART 2 (v4.1.0) BROWSER-SIDE CANVAS / PDFJS WRAPPERS (TOOLS 15, 19, 20, 22, 24)
+ * ========================================================================== */
+
+function loadBlobToHtmlImage(blob: Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Could not decode image file locally in browser.'));
+    };
+    img.src = url;
+  });
+}
+
+export interface ModernImagesToPdfResult {
+  bytes: Uint8Array;
+  pageCount: number;
+  convertedNames: string[];
+}
+
+/**
+ * Tool 15: Converts WebP, SVG, BMP, GIF, PNG, or JPEG blobs into a cleanly fitted PDF locally
+ * by decoding via Canvas 2D and embedding crisp JPEG/PNG frames in pdf-lib.
+ */
+export async function convertModernImagesToPdf(
+  files: Array<{ name: string; blob: Blob }>,
+  options?: { preset?: 'A4' | 'LETTER' | 'FIT'; quality?: number }
+): Promise<ModernImagesToPdfResult> {
+  if (!files || files.length === 0) {
+    throw new Error('Select at least one WebP, SVG, BMP, GIF, PNG, or JPG image.');
+  }
+  const preset = options?.preset ?? 'A4';
+  const quality = Math.min(0.96, Math.max(0.65, options?.quality ?? 0.92));
+  const doc = await PDFDocument.create();
+  const convertedNames: string[] = [];
+
+  for (const item of files) {
+    const img = await loadBlobToHtmlImage(item.blob);
+    const naturalW = Math.max(1, img.naturalWidth || img.width || 800);
+    const naturalH = Math.max(1, img.naturalHeight || img.height || 600);
+
+    // Clamp extremely large mobile photos to 2200px max edge for low-RAM Android safety
+    const maxEdge = 2200;
+    const downScale = Math.min(1, maxEdge / Math.max(naturalW, naturalH));
+    const drawW = Math.max(1, Math.round(naturalW * downScale));
+    const drawH = Math.max(1, Math.round(naturalH * downScale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = drawW;
+    canvas.height = drawH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, drawW, drawH);
+    ctx.drawImage(img, 0, 0, drawW, drawH);
+
+    const isSvg = item.name.toLowerCase().endsWith('.svg') || item.blob.type === 'image/svg+xml';
+    const embedded = isSvg
+      ? await doc.embedPng(await canvasToUint8Array(canvas, 'image/png'))
+      : await doc.embedJpg(await canvasToUint8Array(canvas, 'image/jpeg', quality));
+
+    if (preset === 'FIT') {
+      const pageW = Math.min(841.89, Math.max(240, drawW * 0.75));
+      const pageH = pageW * (drawH / drawW);
+      const page = doc.addPage([pageW, pageH]);
+      page.drawImage(embedded, { x: 0, y: 0, width: pageW, height: pageH });
+    } else {
+      const baseW = preset === 'LETTER' ? 612 : 595.28;
+      const baseH = preset === 'LETTER' ? 792 : 841.89;
+      const isLandscape = drawW > drawH;
+      const pageW = isLandscape ? baseH : baseW;
+      const pageH = isLandscape ? baseW : baseH;
+      const margin = 28;
+      const fitScale = Math.min((pageW - margin * 2) / drawW, (pageH - margin * 2) / drawH);
+      const finalW = drawW * fitScale;
+      const finalH = drawH * fitScale;
+      const page = doc.addPage([pageW, pageH]);
+      page.drawImage(embedded, {
+        x: (pageW - finalW) / 2,
+        y: (pageH - finalH) / 2,
+        width: finalW,
+        height: finalH,
+      });
+    }
+    convertedNames.push(item.name);
+  }
+
+  doc.setTitle('Converted Image Portfolio');
+  const bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false });
+  return { bytes, pageCount: doc.getPageCount(), convertedNames };
+}
+
+export interface NormalizedQuad {
+  topLeft: { x: number; y: number };
+  topRight: { x: number; y: number };
+  bottomRight: { x: number; y: number };
+  bottomLeft: { x: number; y: number };
+}
+
+export interface PerspectiveDewarpResult {
+  bytes: Uint8Array;
+  previewDataUrl: string;
+  outWidth: number;
+  outHeight: number;
+}
+
+/**
+ * Tool 19: Rectifies a skewed document photo using 4 normalized corner coordinates (0..1),
+ * executes warpPerspectiveRgba(), optionally enhances document contrast, and wraps into A4 PDF.
+ */
+export async function dewarpImageFileToPdf(
+  blob: Blob,
+  quadNorm: NormalizedQuad,
+  options?: { enhanceScanContrast?: boolean; outputWidth?: number; outputHeight?: number }
+): Promise<PerspectiveDewarpResult> {
+  const img = await loadBlobToHtmlImage(blob);
+  const srcW = Math.min(1400, Math.max(4, img.naturalWidth || img.width || 800));
+  const aspect = (img.naturalHeight || img.height || 1000) / Math.max(1, img.naturalWidth || img.width || 800);
+  const srcH = Math.max(4, Math.round(srcW * aspect));
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = srcW;
+  srcCanvas.height = srcH;
+  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  if (!srcCtx) throw new Error('Canvas 2D context is unavailable.');
+  srcCtx.fillStyle = '#ffffff';
+  srcCtx.fillRect(0, 0, srcW, srcH);
+  srcCtx.drawImage(img, 0, 0, srcW, srcH);
+  const srcRgba = srcCtx.getImageData(0, 0, srcW, srcH).data;
+
+  const quadPx: PerspectiveQuad = {
+    topLeft: { x: quadNorm.topLeft.x * (srcW - 1), y: quadNorm.topLeft.y * (srcH - 1) },
+    topRight: { x: quadNorm.topRight.x * (srcW - 1), y: quadNorm.topRight.y * (srcH - 1) },
+    bottomRight: { x: quadNorm.bottomRight.x * (srcW - 1), y: quadNorm.bottomRight.y * (srcH - 1) },
+    bottomLeft: { x: quadNorm.bottomLeft.x * (srcW - 1), y: quadNorm.bottomLeft.y * (srcH - 1) },
+  };
+
+  const outWidth = Math.min(1200, Math.max(320, options?.outputWidth ?? 840));
+  const outHeight = Math.min(1700, Math.max(320, options?.outputHeight ?? 1188));
+  const warped = warpPerspectiveRgba(srcRgba, srcW, srcH, quadPx, outWidth, outHeight);
+
+  if (options?.enhanceScanContrast) {
+    for (let i = 0; i < warped.length; i += 4) {
+      for (let c = 0; c < 3; c += 1) {
+        const v = warped[i + c];
+        const stretched = Math.round(((v - 26) / 206) * 255);
+        warped[i + c] = Math.max(0, Math.min(255, stretched));
+      }
+    }
+  }
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outWidth;
+  outCanvas.height = outHeight;
+  const outCtx = outCanvas.getContext('2d');
+  if (!outCtx) throw new Error('Canvas 2D context is unavailable.');
+  const outImg = outCtx.createImageData(outWidth, outHeight);
+  outImg.data.set(warped);
+  outCtx.putImageData(outImg, 0, 0);
+
+  const previewDataUrl = outCanvas.toDataURL('image/jpeg', 0.88);
+  const jpgBytes = await canvasToUint8Array(outCanvas, 'image/jpeg', 0.9);
+
+  const doc = await PDFDocument.create();
+  const embedded = await doc.embedJpg(jpgBytes);
+  const page = doc.addPage([595.28, 841.89]);
+  page.drawImage(embedded, { x: 18, y: 18, width: 559.28, height: 805.89 });
+  doc.setTitle('Dewarped Camera Scan');
+  const bytes = await doc.save({ useObjectStreams: true, addDefaultPage: false });
+
+  return { bytes, previewDataUrl, outWidth, outHeight };
+}
+
+export interface DpiDownsampleResult {
+  bytes: Uint8Array;
+  beforeBytes: number;
+  afterBytes: number;
+  savedBytes: number;
+  savingsPercent: number;
+  pageCount: number;
+  targetDpi: number;
+}
+
+/**
+ * Tool 20: Selective Image DPI Downsampler (72 / 96 / 120 / 150 DPI) with optional RGB->Gray
+ * conversion for strict mobile/portal size budgets.
+ */
+export async function downsamplePdfByDpi(
+  buffer: Uint8Array,
+  options: { targetDpi: 72 | 96 | 120 | 150; grayscale?: boolean; quality?: number }
+): Promise<DpiDownsampleResult> {
+  const targetDpi = options.targetDpi;
+  const scale = targetDpi / 72;
+  const quality = Math.min(0.92, Math.max(0.38, options.quality ?? 0.72));
+  const grayscale = Boolean(options.grayscale);
+
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcPdfLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcPdfLib.getPages();
+    const canvas = document.createElement('canvas');
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      if (grayscale) {
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        applyGrayscalePrintFilterToRgba(frame.data, 'grayscale');
+        ctx.putImageData(frame, 0, 0);
+      }
+
+      const jpgBytes = await canvasToUint8Array(canvas, 'image/jpeg', quality);
+      const embedded = await outPdf.embedJpg(jpgBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const outPage = outPdf.addPage([dim.width, dim.height]);
+      outPage.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const outBytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    const beforeBytes = buffer.byteLength;
+    const afterBytes = outBytes.byteLength;
+    const savedBytes = beforeBytes - afterBytes;
+    const savingsPercent =
+      beforeBytes > 0 ? Number(((savedBytes / beforeBytes) * 100).toFixed(1)) : 0;
+
+    return {
+      bytes: outBytes,
+      beforeBytes,
+      afterBytes,
+      savedBytes,
+      savingsPercent,
+      pageCount: pdfJsDoc.numPages,
+      targetDpi,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Tool 22: Extracts real text from every loaded PDF via pdfjs-dist, infers Date / Ref / GSTIN tokens,
+ * and packages renamed PDFs + CSV/JSON index into a downloadable offline ZIP archive.
+ */
+export async function runSmartBatchRenamePdfsToZip(
+  files: Array<{ name: string; bytes: Uint8Array; pageCount: number; titleMeta?: string | null }>,
+  pattern: string
+): Promise<{ zipBytes: Uint8Array; csvIndex: string; entries: SmartRenamedEntry[] }> {
+  const docs: SmartRenameInputDoc[] = [];
+  for (const f of files) {
+    const extracted = await extractPdfSpatialText(f.bytes);
+    docs.push({
+      originalName: f.name,
+      bytes: f.bytes,
+      extractedText: extracted.fullText,
+      pageCount: f.pageCount,
+      titleMeta: f.titleMeta ?? null,
+    });
+  }
+  return packSmartRenamedBatchZip(docs, pattern);
+}
+
+/**
+ * Tool 24: Scans spatial PDF text items via pdfjs-dist, finds plain-text URLs and email addresses,
+ * maps exact character bounding boxes, and embeds real ISO clickable /URI Link annotations.
+ */
+export async function autoLinkUrlsInPdf(
+  buffer: Uint8Array,
+  options?: { drawUnderlineBorder?: boolean }
+): Promise<{ bytes: Uint8Array; linksAdded: number; detected: DetectedLinkRegion[] }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const detected: DetectedLinkRegion[] = [];
+
+  for (const page of extracted.pages) {
+    for (const item of page.items) {
+      const found = extractUrlsAndEmailsFromText(item.text);
+      if (found.length === 0) continue;
+      for (const f of found) {
+        const idx = item.text.indexOf(f.raw);
+        const startRatio = idx >= 0 && item.text.length > 0 ? idx / item.text.length : 0;
+        const lenRatio = item.text.length > 0 ? Math.min(1, f.raw.length / item.text.length) : 1;
+        detected.push({
+          pageNumber: page.pageNumber,
+          uri: f.uri,
+          displayText: f.raw,
+          x: item.x + item.width * startRatio,
+          y: Math.max(0, item.y - 2),
+          width: Math.max(24, item.width * lenRatio),
+          height: Math.max(12, item.height * 1.1),
+        });
+      }
+    }
+  }
+
+  const res = await embedClickableUriLinksOnPdf(buffer, detected, options);
+  return { bytes: res.bytes, linksAdded: res.linksAdded, detected };
+}
+
+/* ============================================================================
+ * PART 3 (v4.2.0) BROWSER-SIDE PDFJS WRAPPERS (TOOLS 28, 33, 34)
+ * ========================================================================== */
+
+function rgbTupleToHex(tuple: [number, number, number]): string {
+  return (
+    '#' +
+    tuple
+      .map((c) => Math.max(0, Math.min(255, Math.round(c * 255))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/**
+ * Generates a realistic 2-page synthetic Master Services Agreement (MSA) PDF locally
+ * containing Indemnity, Auto-Renewal, Limitation of Liability, Arbitration, and Non-Compete
+ * clauses so users can 1-tap test Clause Risk Highlighter, Readability Stats, and Forensics.
+ */
+export async function createDemoLegalContractPdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+
+  doc.setTitle('Master Services Agreement — Demo Contract');
+  doc.setAuthor('PocketPDF Legal Demo Generator');
+  doc.setCreator('PocketPDF Offline Studio');
+  doc.setProducer('PocketPDF Deterministic Generator');
+
+  const p1 = doc.addPage([595.28, 841.89]);
+  p1.drawRectangle({ x: 44, y: 774, width: 507, height: 4, color: rgb(0.49, 0.23, 0.93) });
+  p1.drawText('MASTER SERVICES AGREEMENT (SYNTHETIC DEMO)', {
+    x: 44,
+    y: 744,
+    size: 16,
+    font: bold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+
+  const p1Lines = [
+    '1. Scope of Offline Consulting Services',
+    'Vendor shall deliver local software architecture and compliance verification milestones.',
+    '',
+    '2. Term & Automatic Renewal',
+    'This Agreement includes a 24-month lock-in period and shall auto-renew annually unless',
+    'written cancellation notice is received 60 days prior to the renewal date.',
+    '',
+    '3. Indemnification & Hold Harmless',
+    'Contractor agrees to indemnify and hold harmless Client against all third-party claims,',
+    'intellectual property suits, and consequential damages arising out of deliverables.',
+    '',
+    '4. Limitation of Liability & Liquidated Damages',
+    'Notwithstanding any limitation of liability, breach of confidentiality triggers liquidated',
+    'damages of Rs. 5,00,000 and unlimited liability for gross negligence.',
+  ];
+
+  let y = 702;
+  for (const ln of p1Lines) {
+    if (!ln) {
+      y -= 14;
+      continue;
+    }
+    const isHdr = /^\d+\./.test(ln);
+    p1.drawText(ln, {
+      x: 44,
+      y,
+      size: isHdr ? 13 : 10.5,
+      font: isHdr ? bold : regular,
+      color: isHdr ? rgb(0.06, 0.09, 0.16) : rgb(0.18, 0.22, 0.3),
+    });
+    y -= isHdr ? 22 : 18;
+  }
+
+  const p2 = doc.addPage([595.28, 841.89]);
+  p2.drawText('5. Non-Compete, Termination & Governing Law', {
+    x: 44,
+    y: 760,
+    size: 14,
+    font: bold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  const p2Lines = [
+    'During the term and for 18 months thereafter, Vendor accepts a strict non-compete and',
+    'non-solicitation obligation covering all enterprise banking clients.',
+    '',
+    'Client may terminate this Agreement without cause upon 15 days notice.',
+    '',
+    '6. Arbitration & Exclusive Jurisdiction',
+    'All disputes shall be resolved by binding arbitration under Indian Arbitration Act with',
+    'exclusive jurisdiction of courts in Mumbai under governing law of India.',
+  ];
+  let y2 = 724;
+  for (const ln of p2Lines) {
+    if (!ln) {
+      y2 -= 14;
+      continue;
+    }
+    const isHdr = /^\d+\./.test(ln);
+    p2.drawText(ln, {
+      x: 44,
+      y: y2,
+      size: isHdr ? 13 : 10.5,
+      font: isHdr ? bold : regular,
+      color: isHdr ? rgb(0.06, 0.09, 0.16) : rgb(0.18, 0.22, 0.3),
+    });
+    y2 -= isHdr ? 22 : 18;
+  }
+
+  return doc.save({ useObjectStreams: false });
+}
+
+export interface ClauseRiskHighlightResult {
+  hits: ClauseRiskHit[];
+  highlightedBytes: Uint8Array | null;
+  annotationsAdded: number;
+  pageCount: number;
+}
+
+/**
+ * Tool 28: Extracts spatial text via pdfjs-dist, detects legal/contract risk clauses and custom
+ * keywords locally, and optionally embeds genuine ISO 32000 /Highlight annotations over matched lines.
+ */
+export async function scanAndHighlightClauseRisksInPdf(
+  buffer: Uint8Array,
+  customKeywords: string[] = [],
+  burnHighlights = true
+): Promise<ClauseRiskHighlightResult> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const hits = scanPagesForClauseRisks(
+    extracted.pages.map((p) => ({ pageNumber: p.pageNumber, text: p.text })),
+    customKeywords
+  );
+
+  if (!burnHighlights || hits.length === 0) {
+    return {
+      hits,
+      highlightedBytes: null,
+      annotationsAdded: 0,
+      pageCount: extracted.pageCount,
+    };
+  }
+
+  // Locate spatial bounding boxes on matching text items to place crisp ISO /Highlight annotations
+  const specs: PdfAnnotationSpec[] = [];
+  const usedKeys = new Set<string>();
+
+  for (const hit of hits) {
+    const pageDetail = extracted.pages.find((p) => p.pageNumber === hit.pageNumber);
+    if (!pageDetail) continue;
+    const needle = hit.matchedText.toLowerCase();
+
+    let placed = false;
+    for (const item of pageDetail.items) {
+      if (item.text.toLowerCase().includes(needle)) {
+        const key = `${hit.pageNumber}:${Math.round(item.x)}:${Math.round(item.y)}:${hit.ruleId}`;
+        if (usedKeys.has(key)) continue;
+        usedKeys.add(key);
+        specs.push({
+          subtype: 'Highlight',
+          pageNumber: hit.pageNumber,
+          x: Math.max(8, item.x - 2),
+          y: Math.max(8, item.y - 2),
+          width: Math.max(48, Math.min(pageDetail.width - item.x - 12, item.width + 8)),
+          height: Math.max(12, item.height * 1.15),
+          colorHex: rgbTupleToHex(hit.colorRgb),
+          author: 'PocketPDF Clause Auditor',
+          contents: `[${hit.severity.toUpperCase()}] ${hit.label}: ${hit.excerpt}`,
+        });
+        placed = true;
+        break;
+      }
+    }
+
+    // Fallback: match the first word of the excerpt if matchedText spanned multiple text runs
+    if (!placed) {
+      const token = hit.excerpt.split(/\s+/).find((w) => w.length >= 4)?.toLowerCase();
+      if (token) {
+        const item = pageDetail.items.find((it) => it.text.toLowerCase().includes(token));
+        if (item) {
+          const key = `${hit.pageNumber}:${Math.round(item.y)}:${hit.ruleId}`;
+          if (!usedKeys.has(key)) {
+            usedKeys.add(key);
+            specs.push({
+              subtype: 'Highlight',
+              pageNumber: hit.pageNumber,
+              x: Math.max(8, item.x - 2),
+              y: Math.max(8, item.y - 2),
+              width: Math.max(80, Math.min(pageDetail.width - item.x - 16, item.width + 64)),
+              height: Math.max(12, item.height * 1.15),
+              colorHex: rgbTupleToHex(hit.colorRgb),
+              author: 'PocketPDF Clause Auditor',
+              contents: `[${hit.severity.toUpperCase()}] ${hit.label}: ${hit.excerpt}`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (specs.length === 0) {
+    return {
+      hits,
+      highlightedBytes: null,
+      annotationsAdded: 0,
+      pageCount: extracted.pageCount,
+    };
+  }
+
+  const annotated = await addRealPdfAnnotations(buffer, specs);
+  return {
+    hits,
+    highlightedBytes: annotated.bytes,
+    annotationsAdded: annotated.addedCount,
+    pageCount: extracted.pageCount,
+  };
+}
+
+export interface TocExtractionWithFallbackResult {
+  nodes: ExtractedOutlineNode[];
+  source: 'outlines' | 'headings';
+  markdown: string;
+  csv: string;
+  json: string;
+}
+
+/**
+ * Tool 33: Extracts embedded ISO 32000 /Outlines tree first; if none exist, falls back to
+ * spatial font-size heading detection (>= 13.5 pt) via pdfjs-dist and formats to MD / CSV / JSON.
+ */
+export async function extractPdfTocWithFallback(
+  buffer: Uint8Array
+): Promise<TocExtractionWithFallbackResult> {
+  const embedded = await extractPdfOutlinesTree(buffer);
+  if (embedded.length > 0) {
+    return {
+      nodes: embedded,
+      source: 'outlines',
+      ...formatOutlinesToMarkdownAndCsv(embedded),
+    };
+  }
+
+  const extracted = await extractPdfSpatialText(buffer);
+  const inferred: ExtractedOutlineNode[] = [];
+  for (const page of extracted.pages) {
+    for (const line of page.lines) {
+      if (line.fontSize >= 13.5 && line.text.length >= 3 && line.text.length <= 140) {
+        inferred.push({
+          title: line.text,
+          level: line.fontSize >= 17 ? 1 : 2,
+          pageNumber: page.pageNumber,
+        });
+      }
+    }
+  }
+
+  return {
+    nodes: inferred,
+    source: 'headings',
+    ...formatOutlinesToMarkdownAndCsv(inferred),
+  };
+}
+
+/**
+ * Tool 34: Extracts full document text via pdfjs-dist and computes Flesch Reading Ease,
+ * Flesch-Kincaid Grade Level, Reading/Speaking time, and Top 15 keywords locally.
+ */
+export async function analyzePdfReadabilityStats(
+  buffer: Uint8Array
+): Promise<ReadabilityStatsReport & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const stats = analyzeDocumentReadability(extracted.fullText);
+  return {
+    ...stats,
+    pageCount: extracted.pageCount,
+  };
+}
+
+/* ============================================================================
+ * PART 4 (v4.3.0) BROWSER-SIDE WRAPPERS (TOOLS 37, 38, 39, 41, 46, 48)
+ * ========================================================================== */
+
+/**
+ * Tool 37: Extracts text via pdfjs-dist and runs offline TF-IDF extractive summarization.
+ */
+export async function summarizePdfExtractive(
+  buffer: Uint8Array,
+  maxSentences = 5
+): Promise<ExtractiveSummaryResult & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const summary = summarizeDocumentExtractive(extracted.fullText, maxSentences);
+  return {
+    ...summary,
+    pageCount: extracted.pageCount,
+  };
+}
+
+/**
+ * Tool 38: Extracts text via pdfjs-dist and applies offline bilingual glossary term annotation/replacement.
+ */
+export async function translatePdfWithGlossary(
+  buffer: Uint8Array,
+  customPairs: GlossaryPair[] = [],
+  includeBuiltin = true
+): Promise<GlossaryTranslationResult & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const result = applyGlossaryTranslation(extracted.fullText, customPairs, includeBuiltin);
+  return {
+    ...result,
+    pageCount: extracted.pageCount,
+  };
+}
+
+export interface OcrPrepPdfResult {
+  bytes: Uint8Array;
+  pageCount: number;
+  avgThreshold: number;
+  avgForegroundPercent: number;
+  beforeBytes: number;
+  afterBytes: number;
+}
+
+/**
+ * Tool 39: Renders every page to Canvas, applies Adaptive Otsu Binarization & denoise,
+ * and rebuilds a crisp high-contrast scan PDF ready for external OCR engines or monochrome print.
+ */
+export async function preprocessPdfForOcr(
+  buffer: Uint8Array,
+  options?: { biasOffset?: number; softGray?: boolean; scale?: number }
+): Promise<OcrPrepPdfResult> {
+  const scale = Math.min(2.2, Math.max(1.1, options?.scale ?? 1.6));
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcPdfLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcPdfLib.getPages();
+    const canvas = document.createElement('canvas');
+
+    let thresholdSum = 0;
+    let fgSum = 0;
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const stats = applyOtsuBinarizeAndDenoiseRgba(frame.data, {
+        biasOffset: options?.biasOffset ?? 0,
+        softGray: options?.softGray ?? false,
+      });
+      thresholdSum += stats.thresholdUsed;
+      fgSum += stats.foregroundPercent;
+      ctx.putImageData(frame, 0, 0);
+
+      const pngBytes = await canvasToUint8Array(canvas, 'image/png');
+      const embedded = await outPdf.embedPng(pngBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const outPage = outPdf.addPage([dim.width, dim.height]);
+      outPage.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const outBytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    const n = Math.max(1, pdfJsDoc.numPages);
+    return {
+      bytes: outBytes,
+      pageCount: pdfJsDoc.numPages,
+      avgThreshold: Math.round(thresholdSum / n),
+      avgForegroundPercent: Number((fgSum / n).toFixed(2)),
+      beforeBytes: buffer.byteLength,
+      afterBytes: outBytes.byteLength,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+export interface PageInkCoverageReport {
+  pageNumber: number;
+  metrics: InkCoverageMetrics;
+}
+
+export interface PdfInkCoverageReport {
+  totalPages: number;
+  analyzedPages: number;
+  average: InkCoverageMetrics;
+  pages: PageInkCoverageReport[];
+  anyPageExceedsTac: boolean;
+}
+
+/**
+ * Tool 41: Renders PDF pages locally and computes per-page and document-average CMYK ink coverage
+ * and Total Area Coverage (TAC) print preflight warnings (> 300% ink limit).
+ */
+export async function analyzePdfInkCoverage(
+  buffer: Uint8Array,
+  options?: { maxPages?: number; scale?: number }
+): Promise<PdfInkCoverageReport> {
+  const maxPages = Math.max(1, Math.min(40, options?.maxPages ?? 20));
+  const scale = Math.min(1.2, Math.max(0.4, options?.scale ?? 0.75));
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const totalPages = pdfJsDoc.numPages;
+    const count = Math.min(totalPages, maxPages);
+    const canvas = document.createElement('canvas');
+    const pages: PageInkCoverageReport[] = [];
+
+    let sumC = 0;
+    let sumM = 0;
+    let sumY = 0;
+    let sumK = 0;
+    let allGray = true;
+    let anyExceeds = false;
+
+    for (let i = 1; i <= count; i += 1) {
+      const page = await pdfJsDoc.getPage(i);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(16, Math.floor(vp.width));
+      canvas.height = Math.max(16, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const metrics = computeRgbaInkCoverage(frame.data);
+      sumC += metrics.cyanPercent;
+      sumM += metrics.magentaPercent;
+      sumY += metrics.yellowPercent;
+      sumK += metrics.blackPercent;
+      if (!metrics.isGrayscaleOnly) allGray = false;
+      if (metrics.exceedsPrintTacLimit) anyExceeds = true;
+      pages.push({ pageNumber: i, metrics });
+    }
+
+    const n = Math.max(1, pages.length);
+    const avgC = Number((sumC / n).toFixed(2));
+    const avgM = Number((sumM / n).toFixed(2));
+    const avgY = Number((sumY / n).toFixed(2));
+    const avgK = Number((sumK / n).toFixed(2));
+    const avgTac = Number((avgC + avgM + avgY + avgK).toFixed(2));
+
+    return {
+      totalPages,
+      analyzedPages: pages.length,
+      average: {
+        cyanPercent: avgC,
+        magentaPercent: avgM,
+        yellowPercent: avgY,
+        blackPercent: avgK,
+        totalAreaCoveragePercent: avgTac,
+        isGrayscaleOnly: allGray,
+        exceedsPrintTacLimit: anyExceeds || avgTac > 280,
+      },
+      pages,
+      anyPageExceedsTac: anyExceeds,
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Tool 46: Extracts text across multiple loaded PDFs locally and builds a cross-document
+ * full-text concordance search index & CSV report.
+ */
+export async function searchAcrossLoadedPdfs(
+  files: Array<{ name: string; bytes: Uint8Array }>,
+  query: string,
+  caseSensitive = false
+): Promise<{ hits: ConcordanceHit[]; csv: string; filesScanned: number; pagesScanned: number }> {
+  const indexed = [];
+  let pagesScanned = 0;
+
+  for (const f of files) {
+    const extracted = await extractPdfSpatialText(f.bytes);
+    pagesScanned += extracted.pageCount;
+    indexed.push({
+      filename: f.name,
+      pages: extracted.pages.map((p) => ({ pageNumber: p.pageNumber, text: p.text })),
+    });
+  }
+
+  const res = searchAcrossIndexedDocuments(indexed, query, caseSensitive);
+  return {
+    ...res,
+    filesScanned: files.length,
+    pagesScanned,
+  };
+}
+
+/**
+ * Tool 48: Extracts text via pdfjs-dist, classifies document type & tags deterministically,
+ * and optionally writes /Subject, /Keywords, and /PocketPDF_Classification directly into the PDF.
+ */
+export async function classifyAndTagLoadedPdf(
+  buffer: Uint8Array,
+  extraCustomTags: string[] = [],
+  embedInPdf = false
+): Promise<{
+  classification: ClassificationResult;
+  pageCount: number;
+  taggedBytes: Uint8Array | null;
+}> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const classification = classifyAndTagDocument(extracted.fullText, extraCustomTags);
+  const taggedBytes = embedInPdf
+    ? await embedDocumentClassificationTagsInPdf(buffer, classification)
+    : null;
+
+  return {
+    classification,
+    pageCount: extracted.pageCount,
+    taggedBytes,
+  };
+}
+
+
+

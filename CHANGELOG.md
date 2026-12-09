@@ -4,6 +4,74 @@ All notable changes to **PocketPDF** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-09
+
+### Added (Part 4 — Final 12 Offline Intelligence, OCR-Prep, Preflight, Layout & Chain-of-Custody Tools → 100 Studio Tools / 106 Live Features Milestone!)
+- **Offline Extractive Summarizer & Executive Brief Builder (`summarizeDocumentExtractive`, `generateExecutiveSummaryPdf`, `summarizePdfExtractive`)**: Deterministic TF-IDF + position sentence scoring condenses long PDFs offline into key takeaways, Markdown digests, and formatted Executive Brief PDFs.
+- **Offline Bilingual Glossary & Phrase Mapper (`BUILTIN_BILINGUAL_GLOSSARY`, `applyGlossaryTranslation`, `generateGlossaryReferencePdf`, `translatePdfWithGlossary`)**: Maps built-in English ↔ Marathi/Hindi Latin legal, finance, and office terminology plus user-defined `Source=Target` pairs into annotated `.txt` and Bilingual Reference PDFs.
+- **Scanned PDF OCR-Prep & Adaptive Otsu Binarizer (`computeOtsuThreshold`, `applyOtsuBinarizeAndDenoiseRgba`, `preprocessPdfForOcr`)**: Computes per-page optimal Otsu luminance thresholds to erase grey scanner shadows and produce crisp monochrome OCR-ready PDFs.
+- **PDF Font & Encoding Compatibility Auditor (`auditPdfFontsAndEncodings`)**: Inspects `/Resources /Font` dictionaries across all pages to audit embedded Type0/TrueType streams, Standard-14 safety, and overall Print-Safe Score with JSON export.
+- **Print CMYK Ink Coverage & TAC Estimator (`computeRgbaInkCoverage`, `analyzePdfInkCoverage`)**: Estimates per-page and document-average Cyan, Magenta, Yellow, and Black ink percentages and flags offset-print TAC (> 300%) warnings.
+- **PDF Presentation Deck Transitions & Kiosk Mode Builder (`applyPresentationDeckSettings`)**: Writes ISO 32000 `/Trans` slide transitions (`Fade`, `Dissolve`, `Wipe`, `Split`, `Blinds`, `Push`, `Uncover`), optional kiosk `/Dur` auto-advance timers, and `/PageMode /FullScreen`.
+- **Interactive Internal `/GoTo` Navigation Bar Builder (`embedInternalNavBarLinks`)**: Stamps clickable ISO 32000 `/Subtype /Link` + `/S /GoTo` footer navigation buttons (`<< First`, `< Prev`, `Next >`, `Last >>`) across every page.
+- **Page Orientation Auto-Normalizer (`normalizePdfOrientations`)**: Inspects effective width/height accounting for `/Rotate` metadata and selectively rotates mismatched pages into uniform Portrait or Landscape.
+- **Review Notes & Cornell Margin Expander (`addReviewNotesMarginToPdf`)**: Extends every page with a clean shaded, ruled Right or Bottom gutter ideal for stylus annotations, study notes, and legal redlines.
+- **Multi-PDF Cross-Document Full-Text Search & Concordance Indexer (`searchAcrossIndexedDocuments`, `searchAcrossLoadedPdfs`)**: Full-text search across multiple loaded PDFs with page-level context snippets and Concordance CSV export.
+- **Cryptographic SHA-256 Merkle Tree Manifest & Certificate (`buildSha256MerkleTree`, `generateMerkleCertificatePdf`)**: Computes WebCrypto SHA-256 leaf digests and a tamper-evident binary Merkle Root across document batches, outputting a Chain-of-Custody Certificate PDF and `merkle-proof.json`.
+- **Offline Document Auto-Classifier & Metadata Tagger (`classifyAndTagDocument`, `embedDocumentClassificationTagsInPdf`, `classifyAndTagLoadedPdf`)**: Deterministically classifies invoices, legal agreements, resumes, KYC, academic papers, and technical docs offline and writes `/Subject`, `/Keywords`, and `/PocketPDF_Classification` metadata into the PDF.
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV43.test.ts` (**123/123 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v14`.
+
+## [4.2.0] - 2026-12-09
+
+### Added (Part 3 — Security, Legal/Business Trust, Forensics, Interactive Editing & Automation: +12 Offline Tools → 88 Studio Tools / 94 Live Features)
+- **Cryptographic ECDSA / PAdES Signer & Verifier (`signPdfWithWebCryptoEcdsa`, `verifyPdfWebCryptoSignature`)**: **Promoted from Roadmap (`COMING_SOON`) → `AVAILABLE`!** Generates local Web Crypto ECDSA P-256 + SHA-256 signatures with visual cryptographic seal badges, ISO `/Sig` metadata, Catalog JSON certificate embedding, downloadable JWK keypairs, and offline tamper detection.
+- **Interactive PDF Form Auto-Calculation Engine (`createDemoCalcFormPdf`, `applyFormAutoCalculations`)**: Evaluates `SUM`, `AVG`, `PRD`, `MIN`, or `MAX` across AcroForm fields, populates result values immediately, and attaches ISO 32000 `/AA /C` `AFSimple_Calculate` JavaScript actions.
+- **Legal Court Exhibit Index & Bates-Stamped Bundle Builder (`buildLegalExhibitBinderPdf`)**: Compiles multiple exhibit PDFs into a formal Court Exhibit Binder with SHA-256 Chain-of-Custody cover index, continuous Bates stamps, and native ISO `/Outlines` bookmarks.
+- **Clause & Keyword Risk Highlighter (`scanPagesForClauseRisks`, `scanAndHighlightClauseRisksInPdf`, `createDemoLegalContractPdf`)**: Scans legal contracts offline for Indemnity, Auto-Renewal/Lock-In, Limitation of Liability, Termination, Arbitration, Non-Compete, and custom keywords, optionally burning genuine ISO `/Highlight` annotations.
+- **Deep PDF Forensics & Tamper Timeline Auditor (`auditPdfForensicsTimeline`)**: Audits raw `%%EOF` incremental revision counts, `/JavaScript` and `/OpenAction` triggers, Modification-before-Creation timestamp paradoxes, toolchain divergence, and outbound `/URI` links with a 0–100 Trust Score and JSON export.
+- **Incremental Save Cleaner & Clean Rebuild (`cleanRebuildLinearPdf`)**: Rebuilds strictly reachable pages into a fresh compressed-object-stream PDF, stripping orphaned objects and shadow incremental `%%EOF` saves.
+- **CAD Measurement Ruler & Scale Grid Overlay (`applyCadRulerAndScaleGrid`)**: Overlays print-calibrated millimeter (`72/25.4 pt`) or inch (`72 pt`) edge rulers, translucent scale grids, and dimension callout badges.
+- **Anti-Leak Tiled Forensic Watermark Deterrent (`applyAntiLeakTiledWatermark`)**: Tiles diagonal brick-offset recipient watermarks across every page and embeds a SHA-256 `PocketPDF_ForensicTrace` Catalog tag.
+- **PDF Table of Contents (TOC) & Outline Extractor (`extractPdfOutlinesTree`, `extractPdfTocWithFallback`, `formatOutlinesToMarkdownAndCsv`)**: Walks embedded ISO `/Outlines` hierarchies (falling back to spatial heading font-size detection) and exports Markdown, CSV, and JSON.
+- **Reading Time, Word Frequency & Readability Analyzer (`analyzeDocumentReadability`, `analyzePdfReadabilityStats`)**: Computes word/sentence counts, Flesch Reading Ease, Flesch-Kincaid Grade Level, silent reading & speaking durations, and Top 15 keywords offline.
+- **Offline Bilingual Parallel Side-by-Side Document Builder (`buildParallelSideBySidePdf`)**: Pairs two PDFs into synchronized A4 Landscape side-by-side spreads with labeled headers and center divider.
+- **Batch Split by Bookmarks or Every N Pages ZIP (`splitPdfIntoZipChunks`)**: Splits multi-page PDFs by top-level `/Outlines` bookmarks or every `N` pages into an offline ZIP archive with `split-manifest.json`.
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV42.test.ts` (**111/111 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v13`.
+
+## [4.1.0] - 2026-12-09
+
+### Added (Part 2 — Conversion, Barcodes, Image Optimization, PDF/A & Office/Academic: +12 Offline Tools → 76 Studio Tools / 82 Live Features)
+- **Code-128 & EAN-13 Linear Barcode Stamper (`encodeLinearBarcode`, `stampBarcodeOnPdf`)**: Pure ISO/IEC 15417 Code-128B & EAN-13 (with auto check-digit) vector barcode generator for standalone 4×2" thermal shipping labels or stamped onto any PDF page.
+- **UPI / Wi-Fi / Contact vCard Printable QR Badge Maker (`buildQrBadgePayload`, `generatePrintableQrBadgePdf`)**: Generates razor-sharp A5 printable vector QR standees for UPI Pay, Guest Wi-Fi auto-connect, and vCard contacts 100% offline.
+- **WebP / SVG / BMP / GIF → PDF Converter (`convertModernImagesToPdf`)**: Decodes modern WebP, vector SVG, BMP, GIF, PNG, and JPEG files via local Canvas 2D and wraps them into A4, US Letter, or exact-fit PDFs (includes 1-tap Demo SVG Banner).
+- **Structured GST Tax Invoice, HRA Rent Receipt & Certificate Builder (`generateGstInvoicePdf`, `generateRentReceiptPdf`, `generateCertificatePdf`)**: Ready-to-share Indian GST Invoices (CGST+SGST or IGST), HRA Rent Receipts with revenue stamp box, and landscape gold-bordered Certificates.
+- **Academic Cover Sheet, Abstract & Citation Bibliography Builder (`buildAcademicCoverAndBibPdf`)**: Formats APA, IEEE, and MLA cover sheets, abstracts, and hanging-indent reference lists — standalone or wrapping an existing loaded body PDF.
+- **PDF Layers (`/OCG` Optional Content) Inspector & Flattener (`createDemoLayeredPdf`, `inspectPdfLayers`, `updateOrFlattenPdfLayers`)**: Inspects ISO 32000 `/OCProperties`, toggles default ON/OFF layer visibility, or flattens & strips layer metadata cleanly.
+- **4-Corner Perspective Camera Dewarp & Auto-Crop (`warpPerspectiveRgba`, `dewarpImageFileToPdf`)**: Inverse bilinear 4-corner perspective rectification with live quad overlay, scan contrast stretch, and A4 PDF export (includes 1-tap Skewed Demo Photo).
+- **Selective Image DPI Downsampler (`downsamplePdfByDpi`)**: Downsamples heavy PDFs to exact 72, 96, 120, or 150 DPI with JPEG quality slider and optional RGB → Grayscale conversion.
+- **ISO PDF/A-2b Strict Archival Converter (`convertPdfToArchivalPdfA2b`)**: **Promoted from Roadmap (`COMING_SOON`) → `AVAILABLE`!** Embeds ISO 19005-2 XMP `pdfaid:part=2` `pdfaid:conformance=B`, sets `GTS_PDFA1` sRGB `/OutputIntents` and `/MarkInfo`, and strips prohibited `/JavaScript`, `/AA`, and `/OpenAction` triggers.
+- **Smart Content-Based Batch Renamer & CSV Indexer (`extractSmartFilenameTokens`, `packSmartRenamedBatchZip`, `runSmartBatchRenamePdfsToZip`)**: Auto-extracts Dates, Invoice/Ref IDs, and GSTINs across multiple PDFs to batch-rename and package into a ZIP with `index.csv` and `rename-manifest.json`.
+- **Standard Watermark & Overlay Scrubber (`scrubStandardWatermarksFromPdf`)**: Strips standard `/Watermark` & `/Stamp` annotations and named watermark `/XObject` resources while leaving core vector text intact.
+- **Auto-Hyperlink Detector (`extractUrlsAndEmailsFromText`, `embedClickableUriLinksOnPdf`, `autoLinkUrlsInPdf`)**: Scans spatial PDF text for URLs and email addresses and embeds clickable ISO 32000 `/URI` Link annotations with optional underline.
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV41.test.ts` (**99/99 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v12`.
+
+## [4.0.0] - 2026-12-08
+
+### Added (Part 1 — Core Editing, Forms, Print Prepress & Accessibility: +12 Offline Tools → 64 Studio Tools / 70 Live Features)
+- **Reverse & Odd/Even Page Extractor (`extractReverseOrOddEvenPages`)**: Reverse entire PDFs or extract Odd, Even, or Reversed-Even sheets for effortless manual duplex printing.
+- **Custom Vector Stamp & Seal Studio (`stampVectorSealOnPdf`)**: Double-bordered vector rubber stamps (`APPROVED`, `CONFIDENTIAL`, `PAID`, `DRAFT`, `VOID`, `VERIFIED`, or `CUSTOM`) with custom timestamps, colors, angle, opacity, and page ranges.
+- **PDF → Word-Ready (`.docx` OOXML) & Clean Text (`buildOfflineDocxFromPages`, `convertPdfToOfflineDocx`)**: Pure local OOXML Word document archive builder via `pdfjs-dist` + `JSZip` with zero uploads.
+- **CSV / JSON Table → Styled PDF Generator (`parseCsvOrJsonTable`, `generateTablePdfFromData`)**: Auto-wrapped, zebra-striped, multi-page vector PDF tables from RFC-4180 CSV or JSON arrays (zero-file ready).
+- **ISO Highlight, Underline, Strikeout & Sticky-Note Annotator (`addRealPdfAnnotations`)**: Embeds genuine ISO 32000 `/Annots` (`/Highlight`, `/Underline`, `/StrikeOut` with `/QuadPoints`, and `/Text` sticky comments).
+- **PDF Whiteout Eraser & Replacement Text Box (`applyWhiteoutAndTextBox`)**: Opaque vector patch overlay with styled replacement text boxes.
+- **Step-and-Repeat Business Card & Label Sheet (`createStepAndRepeatSheet`)**: Impose `2×4`, `3×3`, `4×5`, or custom grids on A4/Letter/Legal sheets with dashed cut guides.
+- **Prepress Trim Marks, Bleed & Duplex Gutter (`applyPrepressMarksAndGutter`)**: Print-shop corner crop/trim marks, registration crosshairs, `/TrimBox` + `/BleedBox`, and mirrored duplex spine gutters.
+- **AcroForm CSV/JSON Batch Mail-Merge Filler (`runAcroFormMailMergeToZip`)**: Bulk-fill interactive AcroForms from CSV/JSON rows into a single ZIP with SHA-256 manifest.
+- **AcroForm Schema JSON Exporter & Cloner (`exportAcroFormSchema`, `cloneAcroFormSchemaToPdf`)**: Export form geometry to JSON and clone fields onto updated PDFs.
+- **Accessibility (PDF-UA) Inspector & Fixer (`auditPdfAccessibility`, `fixPdfAccessibilityMetadata`)**: Audits & repairs `/Info Title`, `/Catalog /Lang` (BCP-47 including `en-IN`, `mr-IN`, `hi-IN`), `/DisplayDocTitle`, `/MarkInfo`, and `/Tabs /S`.
+- **High-Contrast E-Ink & Dyslexia Reading Optimizer (`applyEinkDyslexiaFilterToRgba`, `convertPdfForEinkDyslexia`)**: Crisp E-Ink monochrome contrast boost and dyslexia-friendly warm cream, pastel blue, soft mint, and dark-ink low-glare reading profiles.
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV40.test.ts` (**87/87 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v11`.
+
 ## [3.6.0] - 2026-12-08
 
 ### Added
