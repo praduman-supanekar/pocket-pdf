@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { PipelineStep } from '../core/pipeline';
 import {
+  clearSearchHistoryState,
   createCollectionState,
   createInitialPersonalizationState,
   deleteCollectionState,
+  deletePipelineTemplateState,
   PERSONALIZATION_STORAGE_KEY,
   recordFeatureUsageState,
+  recordSearchQueryState,
   sanitizePersonalizationState,
+  savePipelineTemplateState,
   toggleFavoriteState,
   toggleFeatureInCollectionState,
   togglePinnedState,
+  updateUiPreferencesState,
   type PersonalizationState,
+  type UiPreferences,
 } from '../core/personalization';
 
 function readStoredPersonalization(): PersonalizationState {
@@ -49,6 +56,26 @@ export function usePersonalization() {
     setState((prev) => recordFeatureUsageState(prev, featureId, label));
   }, []);
 
+  const recordSearch = useCallback((query: string) => {
+    setState((prev) => recordSearchQueryState(prev, query));
+  }, []);
+
+  const clearSearchHistory = useCallback(() => {
+    setState((prev) => clearSearchHistoryState(prev));
+  }, []);
+
+  const savePipelineTemplate = useCallback((name: string, steps: PipelineStep[]) => {
+    setState((prev) => savePipelineTemplateState(prev, name, steps));
+  }, []);
+
+  const deletePipelineTemplate = useCallback((templateId: string) => {
+    setState((prev) => deletePipelineTemplateState(prev, templateId));
+  }, []);
+
+  const updatePreferences = useCallback((patch: Partial<UiPreferences>) => {
+    setState((prev) => updateUiPreferencesState(prev, patch));
+  }, []);
+
   const createCollection = useCallback((name: string) => {
     setState((prev) => createCollectionState(prev, name));
   }, []);
@@ -70,6 +97,11 @@ export function usePersonalization() {
     toggleFavorite,
     togglePinned,
     recordUsage,
+    recordSearch,
+    clearSearchHistory,
+    savePipelineTemplate,
+    deletePipelineTemplate,
+    updatePreferences,
     createCollection,
     toggleInCollection,
     removeCollection,

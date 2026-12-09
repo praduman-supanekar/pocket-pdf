@@ -18,6 +18,7 @@ import {
 } from './core/featureRegistry';
 import { createSamplePdf, inspectPdf, type PdfInspection } from './core/pdfEngine';
 import { computeSha256 } from './core/privacyProof';
+import type { DomainSuperGroupId } from './core/uxArchitecture';
 import { usePersonalization } from './hooks/usePersonalization';
 import type {
   LoadedPdfFile,
@@ -122,16 +123,18 @@ async function parsePdfBytesSafely(
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('studio');
-  const [toolFilter, setToolFilter] = useState('');
+  const [studioMode, setStudioMode] = useState<'home' | 'tool'>('home');
   const [requestedToolId, setRequestedToolId] = useState<ToolId | null>(null);
   const [requestedCategoryId, setRequestedCategoryId] = useState<FeatureCategoryId | null>(null);
+  const [requestedDomainGroupId, setRequestedDomainGroupId] = useState<DomainSuperGroupId | null>(
+    null
+  );
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [files, setFiles] = useState<LoadedPdfFile[]>([]);
   const [sessionReceipts, setSessionReceipts] = useState<SessionReceiptEntry[]>([]);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmClearFilesOpen, setConfirmClearFilesOpen] = useState(false);
-  const [confirmClearReceiptsOpen, setConfirmClearReceiptsOpen] = useState(false);
   const [confirmPanicWipeOpen, setConfirmPanicWipeOpen] = useState(false);
 
   const {
@@ -139,6 +142,11 @@ export default function App() {
     toggleFavorite,
     togglePinned,
     recordUsage,
+    recordSearch,
+    clearSearchHistory,
+    savePipelineTemplate,
+    deletePipelineTemplate,
+    updatePreferences,
     createCollection,
     toggleInCollection,
     removeCollection,
@@ -427,30 +435,36 @@ export default function App() {
     for (const f of files) f.bytes.fill(0);
     setFiles([]);
     setConfirmClearFilesOpen(false);
-    notify('info', 'Session Cleared', 'All in-memory document buffers were zeroized and removed.');
+    notify(
+      'info',
+      'Session Files Cleared',
+      'Removed loaded PDFs and overwrote active app buffers. Original device files are untouched.'
+    );
   };
 
-  const confirmClearReceipts = () => {
+  const handleClearReceiptsDirect = () => {
     for (const r of sessionReceipts) r.bytes.fill(0);
     setSessionReceipts([]);
-    setConfirmClearReceiptsOpen(false);
-    notify('info', 'Receipt History Cleared', 'Session SHA-256 history was zeroized from memory.');
+    notify(
+      'info',
+      'Session Receipts Cleared',
+      'Removed recorded integrity receipts from this session.'
+    );
   };
 
-  // Vault Panic Wipe (PPDF-103): Zeroize every loaded PDF + receipt byte buffer & purge Share Inbox cache
+  // Vault Session Wipe: overwrite active app TypedArray buffers, clear session state & Share Inbox cache
   const confirmPanicWipe = async () => {
-    let wipedBytes = 0;
+    const fileCount = files.length;
+    const receiptCount = sessionReceipts.length;
     for (const f of files) {
-      wipedBytes += f.bytes.byteLength;
       f.bytes.fill(0);
     }
     for (const r of sessionReceipts) {
-      wipedBytes += r.bytes.byteLength;
       r.bytes.fill(0);
     }
     setFiles([]);
     setSessionReceipts([]);
-    setToolFilter('');
+    setStudioMode('home');
     setConfirmPanicWipeOpen(false);
 
     if (typeof window !== 'undefined' && 'caches' in window) {
@@ -463,18 +477,33 @@ export default function App() {
 
     notify(
       'success',
-      'Vault Panic Wipe Complete',
-      wipedBytes > 0
-        ? `Zeroized ${wipedBytes.toLocaleString()} bytes in RAM and purged share inbox cache.`
-        : 'All session state and share inbox cache cleared cleanly.'
+      'Session Cleared',
+      fileCount > 0 || receiptCount > 0
+        ? `Cleared ${fileCount} PDF(s) and ${receiptCount} receipt(s) and overwrote active app buffers (original device files untouched).`
+        : 'Cleared active session state and Share Inbox cache cleanly.'
     );
   };
+
+  const handleSelectSection = useCallback(
+    (section: NavSection) => {
+      if (section === 'studio' && activeSection === 'studio') {
+        setStudioMode('home');
+      }
+      setActiveSection(section);
+    },
+    [activeSection]
+  );
+
+  const handleBrowseDomainGroup = useCallback((groupId: DomainSuperGroupId) => {
+    setRequestedDomainGroupId(groupId);
+    setActiveSection('features');
+  }, []);
 
   const handleLaunchFeature = useCallback(
     (item: FeatureRegistryItem) => {
       if (item.launchTarget.kind === 'tool') {
         setActiveSection('studio');
-        setToolFilter('');
+        setStudioMode('tool');
         setRequestedToolId(item.launchTarget.toolId);
         recordUsage(item.id, item.name);
       } else if (item.launchTarget.kind === 'view') {
@@ -485,22 +514,27 @@ export default function App() {
     [recordUsage]
   );
 
+  const loadedTotalBytes = files.reduce((sum, f) => sum + f.bytes.byteLength, 0);
+
   return (
     <>
       <LayoutShell
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        toolFilter={toolFilter}
-        onToolFilterChange={setToolFilter}
+        onSelectSection={handleSelectSection}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-        onRequestPanicWipe={() => setConfirmPanicWipeOpen(true)}
-        receiptCount={sessionReceipts.length}
         loadedFileCount={files.length}
+        loadedTotalBytes={loadedTotalBytes}
+        receiptCount={sessionReceipts.length}
+        preferences={personalization.preferences}
+        onUpdatePreferences={updatePreferences}
+        onRequestPanicWipe={() => setConfirmPanicWipeOpen(true)}
       >
         {activeSection === 'studio' && (
           <ToolsWorkbench
             files={files}
-            toolFilter={toolFilter}
+            studioMode={studioMode}
+            onSetStudioMode={setStudioMode}
+            personalization={personalization}
             requestedToolId={requestedToolId}
             onClearRequestedTool={() => setRequestedToolId(null)}
             loadingDemo={loadingDemo}
@@ -514,6 +548,10 @@ export default function App() {
             onRecordReceipt={handleRecordReceipt}
             onNotify={notify}
             onOpenFeatureCenter={() => setActiveSection('features')}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            onOpenPipeline={() => setActiveSection('pipeline')}
+            onBrowseDomainGroup={handleBrowseDomainGroup}
+            onLaunchFeature={handleLaunchFeature}
             onRecordFeatureUsage={recordUsage}
             favoriteIds={personalization.favorites}
             onToggleFavorite={toggleFavorite}
@@ -526,6 +564,8 @@ export default function App() {
               personalization={personalization}
               requestedCategoryId={requestedCategoryId}
               onClearRequestedCategory={() => setRequestedCategoryId(null)}
+              requestedDomainGroupId={requestedDomainGroupId}
+              onClearRequestedDomainGroup={() => setRequestedDomainGroupId(null)}
               onToggleFavorite={toggleFavorite}
               onTogglePinned={togglePinned}
               onCreateCollection={createCollection}
@@ -550,6 +590,9 @@ export default function App() {
             <PipelineBuilder
               files={files}
               loadingDemo={loadingDemo}
+              savedTemplates={personalization.savedPipelines}
+              onSaveTemplate={savePipelineTemplate}
+              onDeleteTemplate={deletePipelineTemplate}
               onAddFiles={handleAddFiles}
               onLoadDemo={handleLoadDemo}
               onRemoveFile={handleRemoveFile}
@@ -564,9 +607,12 @@ export default function App() {
           {activeSection === 'receipts' && (
             <PrivacyReceiptsView
               receipts={sessionReceipts}
-              onGoToStudio={() => setActiveSection('studio')}
+              onGoToStudio={() => {
+                setActiveSection('studio');
+                setStudioMode('home');
+              }}
               onChainOutput={handleChainOutput}
-              onClearReceipts={() => setConfirmClearReceiptsOpen(true)}
+              onClearReceipts={handleClearReceiptsDirect}
             />
           )}
 
@@ -590,17 +636,14 @@ export default function App() {
       <CommandPalette
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
+        personalization={personalization}
         onLaunchFeature={handleLaunchFeature}
-        onSelectSection={setActiveSection}
-        onJumpToCategory={(catId) => {
-          setRequestedCategoryId(catId);
-          setActiveSection('features');
-        }}
+        onOpenFeatureCenter={() => setActiveSection('features')}
         onLoadDemo={() => void handleLoadDemo(false)}
         onRequestPanicWipe={() => setConfirmPanicWipeOpen(true)}
-        hasActiveData={files.length > 0 || sessionReceipts.length > 0}
-        favoriteIds={personalization.favorites}
-        recentIds={personalization.recentIds}
+        onRecordSearch={recordSearch}
+        onClearSearchHistory={clearSearchHistory}
+        hasLoadedFiles={files.length > 0 || sessionReceipts.length > 0}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
@@ -608,8 +651,13 @@ export default function App() {
       <ConfirmDialog
         open={confirmClearFilesOpen}
         title="Clear Active Session Files?"
-        description="This overwrites loaded PDF buffers in memory with zeroes and clears the active deck. Your original files on disk remain completely untouched."
-        confirmLabel="Clear Session"
+        description="Remove all loaded PDFs from this session and overwrite PocketPDF's active byte buffers."
+        details={[
+          `Clears ${files.length} loaded PDF file(s) from the active workspace`,
+          'Overwrites active Uint8Array buffers before releasing references',
+          'Your original PDF files on device storage remain completely untouched',
+        ]}
+        confirmLabel="Clear Session Files"
         cancelLabel="Cancel"
         destructive={true}
         onCancel={() => setConfirmClearFilesOpen(false)}
@@ -617,21 +665,17 @@ export default function App() {
       />
 
       <ConfirmDialog
-        open={confirmClearReceiptsOpen}
-        title="Clear Privacy Receipt History?"
-        description="This zeroizes all recorded SHA-256 session receipts and output buffers from memory."
-        confirmLabel="Clear History"
-        cancelLabel="Keep Receipts"
-        destructive={true}
-        onCancel={() => setConfirmClearReceiptsOpen(false)}
-        onConfirm={confirmClearReceipts}
-      />
-
-      <ConfirmDialog
         open={confirmPanicWipeOpen}
-        title="Execute Vault Panic Wipe?"
-        description="Immediately zeroes all loaded PDF buffers and output receipts in RAM, clears session state, and purges any Android Share Inbox cache. Original files on your device remain untouched."
-        confirmLabel="Zeroize & Wipe Vault"
+        title="Clear Session & Overwrite Active Buffers?"
+        description="Immediately clears all loaded PDFs, integrity receipts, and Share Inbox cache from this PocketPDF session."
+        details={[
+          `Removes ${files.length} loaded PDF document(s) and ${sessionReceipts.length} session receipt(s)`,
+          'Overwrites PocketPDF active Uint8Array buffers with zeros before releasing references',
+          'Clears the pocketpdf-share-inbox cache if present',
+          'Does NOT modify or delete your original files stored on your device',
+        ]}
+        honestNote="Browser security note: JavaScript overwrites PocketPDF's active typed-array buffers, but cannot guarantee physical RAM zeroization of JavaScript garbage-collector copies, browser-managed caches, or OS swap memory. Close the browser tab/app for maximum isolation."
+        confirmLabel="Clear Session Now"
         cancelLabel="Cancel"
         destructive={true}
         onCancel={() => setConfirmPanicWipeOpen(false)}

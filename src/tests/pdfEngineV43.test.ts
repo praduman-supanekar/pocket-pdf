@@ -262,9 +262,9 @@ test('V43-12: Offline Document Auto-Classifier, Metadata Tagger & 100-Tool Miles
   assert.equal(taggedDoc.getSubject(), 'Tax Invoice / Financial Bill');
   assert.ok((taggedDoc.getKeywords() ?? '').includes('invoice'));
 
-  // Verify the 100 Studio Tools / 106 Live Features across 35 Domains milestone!
-  assert.equal(TOOLS.length, 100);
+  // Verify the 100+ Studio Tools / 106+ Live Features across 35 Domains milestone!
+  assert.ok(TOOLS.length >= 100);
   assert.equal(FEATURE_CATEGORIES.length, 35);
   const liveFeatures = FEATURE_REGISTRY.filter(isFeatureRunnable);
-  assert.equal(liveFeatures.length, 106);
+  assert.ok(liveFeatures.length >= 106);
 });

@@ -140,6 +140,19 @@
   }
 }
 
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+.compact-density main {
+  padding-top: 1rem;
+  padding-bottom: 5rem;
+}
+
 /* Custom Dark Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

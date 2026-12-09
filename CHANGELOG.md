@@ -4,6 +4,86 @@ All notable changes to **PocketPDF** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.3.0] - 2026-12-09
+
+### Added (Part 8 — Final 14 Lazy-Loaded Offline Workflows, Redline, Evidence, Proposal, ATS Resume, MoM, Fonts, PDF/UA & Bulk QR Tools → 156 Studio Tools / 162 Live Features · Category A → Category T Complete)
+- **Dedicated On-Demand Lazy Chunk (`React.lazy` + `Suspense`)**: Isolated `ToolsV53Panels` into its own lazy-loaded Vite chunk (`V53_TOOL_IDS` exported from `toolRegistry.ts`) so mobile memory stays lean on Samsung Galaxy A17 5G / Termux ARM64.
+- **Multi-Step Custom Offline PDF Workflow Macro Chain Runner (`runPdfMacroWorkflowChain`)**: Chains metadata scrub, watermarks, page numbers, Bates stamps, rotation, reversal, margin shrink, vector borders, and stream repack in one pass with per-step SHA-256 execution traces (zero-file ready).
+- **Multi-PDF Merger with Styled Divider Covers & `/Outlines` Bookmarks (`mergePdfsWithStyledDividersAndBookmarks`)**: Compiles multi-PDF binders with vector section cover pages, source SHA-256 stamps, and clickable native `/Outlines` bookmarks (zero-file ready with 3 Demo PDFs).
+- **Vector Page Thumbnail Index & Contact Sheet Builder (`generatePdfPageThumbnailIndexSheet`)**: Generates sharp 3×4 or 4×5 A4 contact sheets of embedded vector PDF page miniatures with exact page dimensions (zero-file ready).
+- **Custom Poster / Blueprint Wall Tiler (`tilePdfPageAsWallPoster`)**: Splits any PDF page across an N×M A4 or US Letter wall-poster grid with dashed glue-overlap guides and tile assembly coordinates.
+- **Contract Redline Diff & Amendment Report PDF (`computeContractRedlineDiff`, `generateContractRedlineReportPdf`, `extractTwoPdfsTextForRedline`)**: Deterministic LCS clause comparison for 2 PDFs or editable Draft vs Revised text, outputting a color-coded Legal Redline Amendment PDF (zero-file ready).
+- **Forensic Evidence ZIP Bundle + Chain-of-Custody Affidavit PDF (`packageForensicEvidenceBundleZip`)**: Packages unmodified PDF exhibits with SHA-256 + SHA-512 hashes, `custody-manifest.json`, and a printable `00_Chain-of-Custody-Affidavit.pdf` (zero-file ready).
+- **Structured Business Proposal, SOW & Executive Brief Builder (`buildBusinessProposalPdf`)**: Generates client-ready Proposals/SOWs with executive summary, milestone commercial tables, and dual acceptance signatures (zero-file ready).
+- **ATS-Optimized Single-Column Vector Resume / CV Builder (`buildAtsOptimizedResumePdf`)**: Creates pure single-column selectable-text vector Resume PDFs engineered for 100% automated ATS parsing (zero-file ready).
+- **Meeting Minutes (MoM) & Action-Item Tracker PDF (`buildMeetingMinutesPdf`)**: Builds structured MoM PDFs with owner/due-date tables and clickable ISO 32000 AcroForm checkboxes (zero-file ready).
+- **Classification Ribbon, Banner & Corner Stamp Lab (`stampClassificationBannerAndBox`)**: Applies Top/Bottom security ribbons (Crimson, Amber, Cyan, Slate) and corner control badges across All, Cover, or Body pages.
+- **Multi-PDF Batch Privacy Metadata Scrubber ZIP (`batchScrubMetadataToZip`)**: Wipes Title, Author, Subject, Keywords, Creator, Producer, and XMP streams across multiple PDFs into a clean ZIP + `scrub-audit-report.json` (zero-file ready).
+- **Embedded Font Inventory, Subsets & `/ToUnicode` CMap Inspector (`inspectDetailedPdfFontInventory`)**: Audits indirect `/Type /Font` dictionaries, 6-letter subset prefixes, encodings, embedded stream sizes, and `/ToUnicode` CMap health.
+- **PDF/UA Accessibility Quick-Fixer (`applyPdfUaAccessibilityQuickFix`)**: Remediates catalog `/Lang`, `/Title`, `/DisplayDocTitle`, `/MarkInfo /Marked true`, reading direction, and per-page `/Tabs /S` structure order.
+- **Bulk CSV → Printable Multi-QR Inventory / Ticket Badge Sheet (`parseBulkQrCsvRows`, `generateBulkQrBadgeSheetPdf`)**: Converts CSV rows into cut-ready 2×5 A4 sheets of deterministic offline ISO QR badges (zero-file ready).
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV53.test.ts` (**179/179 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v18`.
+
+## [5.2.0] - 2026-12-09
+
+### Added (Part 7 — 14 Lazy-Loaded PageLabels, Viewer Prefs, Batch ZIP, Stationery, Text Reflow, Preflight, AcroForm, Bookmarks, QR & Study Tools → 142 Studio Tools / 148 Live Features)
+- **Dedicated On-Demand Lazy Chunk (`React.lazy` + `Suspense`)**: Isolated `ToolsV52Panels` into its own lazy-loaded Vite chunk (`V52_TOOL_IDS` exported from `toolRegistry.ts`) to keep mobile memory lean on Galaxy A17 5G / Termux ARM64.
+- **Logical `/PageLabels` Roman & Prefix Numbering Studio (`inspectLogicalPageLabels`, `applyLogicalPageLabels`)**: Writes ISO 32000 `/PageLabels` ranges (Cover, Roman `i, ii, iii`, Decimal `1, 2, 3`, Alpha `App-A`) without altering page content (zero-file ready with Demo 6-Page Report).
+- **PDF Viewer Preferences, Layout & Open-Mode Studio (`inspectPdfViewerPreferences`, `applyPdfViewerPreferences`)**: Configures `/PageLayout` (Single, Continuous, Two-Page Book Spreads), `/PageMode` (Outlines, Thumbnails, FullScreen), `/Direction`, `/Duplex`, and `/DisplayDocTitle`.
+- **Multi-PDF Batch Watermark & Bates ZIP Stamper (`batchStampPdfsToZip`)**: Stamps diagonal watermarks and continuous Bates IDs across multiple PDFs in one pass into an offline `fflate` ZIP + SHA-256 `batch-stamp-manifest.json` (zero-file ready with 2 Demo PDFs).
+- **Running Header, Footer & Margin Artifact Stripper (`stripHeaderFooterMargins`)**: Removes or whiteouts running headers, footers, and edge artifacts across selected pages with optional cover-page skip.
+- **Vector Stationery, Dot-Grid, Isometric & Music Paper (`generateVectorStationeryPdf`)**: Generates razor-sharp vector Dot Grid, Graph Paper, 30° Isometric CAD, 5-Line Music Staff, Cornell Notes, and Ruled notebooks offline (zero-file ready).
+- **Smart PDF → De-Hyphenated Plain Text Reflower (`cleanAndReflowExtractedPdfText`, `extractCleanPlainTextFromLoadedPdf`)**: Repairs broken end-of-line hyphens, strips repeated running headers/footers, and reflows hard-wrapped PDF text into clean paragraphs.
+- **Keyword & Pattern Highlight + Audit Report Builder (`auditKeywordsAcrossPages`, `auditAndHighlightKeywordsInLoadedPdf`)**: Scans custom keywords or regex patterns across every page, burns ISO `/Highlight` annotations, and exports a CSV audit report (zero-file ready with Demo Audit Brief).
+- **PDF Color Space, Transparency & Vector/Raster Auditor (`auditPdfColorSpacesAndTransparency`)**: Audits `DeviceRGB`, `DeviceCMYK`, `DeviceGray`, Spot `/Separation`, `/ICCBased` profiles, and alpha `/ExtGState` transparency for print preflight.
+- **Embedded Image Pixel & Print DPI Preflight Auditor (`auditEmbeddedImageResolutions`)**: Inspects every embedded Image XObject for native pixel dimensions, compression filter, bit depth, and estimated A4 print DPI.
+- **Interactive Checklist, Survey & Sign-Off AcroForm Builder (`buildInteractiveChecklistAcroFormPdf`)**: Generates fillable ISO 32000 AcroForm checklists (`Done` or `Yes / No / N/A` matrices) with Inspector Name, Date, and Remarks sign-off fields (zero-file ready).
+- **Auto-Heading Detector & ISO `/Outlines` Bookmark Writer (`detectHeadingsFromSpatialLines`, `detectHeadingsFromLoadedPdf`, `writeAutoDetectedBookmarksToPdf`)**: Auto-detects headings by font size across all pages and embeds native PDF `/Outlines` navigation bookmarks.
+- **iCal Event, Asset Tag & Quick-Action QR Label Sheet (`formatUtilityQrPayload`, `generateUtilityQrCardOrSheetPdf`)**: Generates ISO/IEC 18004 vector QR display cards or 2×4 cut-ready label sheets for VEVENT Calendar invites, Asset Tags, SMS, and Email actions (zero-file ready).
+- **PDF Internal Object Graph & Stream Size TreeMap (`analyzePdfObjectSizeTreeMap`)**: Profiles indirect objects and stream bytes across Images, Fonts, Page Content Streams, Metadata/XMP, Annotations/Forms, and Structure overhead.
+- **Q&A Pair → Printable Duplex Study Flashcards PDF (`parseFlashcardPairs`, `generateDuplexFlashcardsPdf`)**: Converts `Term :: Definition` study decks into cut-ready 2×4 duplex flashcard sheets with horizontally mirrored answer backs (zero-file ready).
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV52.test.ts` (**165/165 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v17`.
+
+## [5.1.0] - 2026-12-09
+
+### Added (Part 6 — 14 Lazy-Loaded Security, Forms, Review, Forensics, Standards, Salvage, A11y & Domain Extraction Tools → 128 Studio Tools / 134 Live Features)
+- **Dedicated On-Demand Lazy Chunk (`React.lazy` + `Suspense`)**: Isolated `ToolsV51Panels` into its own lazy-loaded Vite chunk so mobile RAM and initial parse stay lean on Galaxy A17 5G / Termux ARM64.
+- **PDF Permissions, Encryption & Restriction Auditor (`inspectPdfPermissionsAndEncryption`)**: Audits `/Encrypt` dictionary, `/V` & `/R` cipher versions, and decodes ISO 32000 `/P` permission bitflags (Print, Copy, Modify, Annotate, Fill Forms, Accessibility) offline.
+- **Invisible Forensic Fingerprint Embedder & Detector (`embedInvisibleForensicFingerprint`, `detectInvisibleForensicFingerprint`)**: Embeds or verifies zero-visibility recipient fingerprints and SHA-256 tamper digests inside the PDF Catalog.
+- **Interactive Digital Signature Placeholder (`/FT /Sig`) Builder (`addSignaturePlaceholderField`)**: Places ISO 32000 `/FT /Sig` signature widgets with signer role, reason, and location onto any page.
+- **AcroForm Field Inspector, Bulk Renamer & Tooltip Editor (`inspectDetailedAcroFormFields`, `bulkUpdateAcroFormFields`)**: Inspects AcroForm fields, applies bulk naming prefixes, edits `/T` names & `/TU` tooltips, and toggles Read-Only or Required flags (zero-file ready with Demo AcroForm).
+- **PDF Comments, Highlights & Review Notes Report Exporter (`extractAnnotationsReviewReport`, `generateAnnotationsReportPdf`)**: Harvests `/Annots` highlights, sticky notes, authors, and timestamps into Markdown, CSV, JSON, or a printable Review Summary PDF.
+- **Annotation & Stamp Permanent Flattener / Baker (`flattenAndBakeAnnotations`)**: Bakes interactive highlights, sticky notes, stamps, and markups permanently into static page graphics with optional clickable `/Link` preservation.
+- **Two-PDF Structural & Metadata Diff Inspector (`compareTwoPdfsStructurally`)**: Compares two PDFs structurally across page counts, dimensions, rotations, metadata fields, AcroForm schemas, and `/Outlines` bookmarks (zero-file ready with 2 Demo PDFs).
+- **Full PDF Info & Custom Key-Value Metadata Studio (`inspectFullCustomMetadata`, `updateFullCustomMetadata`)**: Edits standard `/Info` fields plus unlimited custom key-value Document Properties and inspects embedded XMP XML packets.
+- **Raw PDF Header, Trailer, XRef & Stream Hex Inspector (`inspectRawPdfSyntaxAndHex`)**: Inspects `%PDF` headers, `%%EOF` trailer counts, `/XRef`/`/ObjStm` offsets, and displays a 256-byte Hex + ASCII dump.
+- **PDF/A, PDF/X & PDF/UA Multi-Standard Compliance Validator (`validatePdfMultiStandardCompliance`)**: Scores ISO 19005 (PDF/A), ISO 15930 (PDF/X), and ISO 14289 (PDF/UA) compliance checks offline with weighted remediation reports.
+- **Damaged / Malformed PDF Page Salvage & XRef Healer (`salvageDamagedPdfPages`)**: Strips prepended garbage bytes before `%PDF-`, ignores malformed encryption headers, and salvages reachable pages into a fresh PDF (zero-file ready with Demo Damaged Stream Repair).
+- **Screen-Reader Reading Order & Alt-Text Structure Auditor (`auditScreenReaderReadingOrder`, `auditLoadedPdfReadingOrder`)**: Traces screen-reader text-stream flow, detects multi-column backward jumps, and audits `/StructTreeRoot` & `/Alt` tags.
+- **Academic DOI, arXiv, ISBN & Reference Citation Harvester (`extractAcademicCitationsFromText`, `extractCitationsFromLoadedPdf`)**: Extracts DOIs, arXiv IDs, ISBNs, numbered references, and `(Author, Year)` citations into BibTeX (`.bib`) or CSV (zero-file ready with Demo Research PDF).
+- **Offline Invoice, GSTIN, Total & Line-Item Data Extractor (`extractInvoiceReceiptStructuredData`, `extractInvoiceDataFromLoadedPdf`)**: Extracts Invoice IDs, Dates, Indian GSTINs, Subtotal/Tax/Grand Total amounts, and line items into accounting-ready JSON or CSV (zero-file ready with Demo GST Invoice).
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV51.test.ts` (**151/151 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v16`.
+
+## [5.0.0] - 2026-12-09
+
+### Added (Part 5 — 14 Lazy-Loaded Editing, Layout, Conversion, Compression & Scan Tools → 114 Studio Tools / 120 Live Features)
+- **True On-Demand Code-Splitting (`React.lazy` + `Suspense`)**: Isolated `ToolsV50Panels` into a dedicated lazy-loaded Vite chunk so initial JS parse and RAM footprint stay lightweight on low-memory Android devices (Galaxy A17 5G / Termux ARM64).
+- **Vector Shapes, Arrows & Callout Annotator (`stampVectorShapeCalloutOnPdf`)**: Draw crisp vector rectangles, ellipses, directional arrows with wings, and labeled callout boxes directly onto any PDF page.
+- **Image / Logo Overlay & Picture Stamper (`stampImageOverlayOnPdf`)**: Stamp PNG or JPEG logos, seals, or pictures onto any corner or custom coordinates across all, first, or last pages (with 1-tap Demo Logo PNG).
+- **OLED Dark-Mode Night PDF Inverter (`applyDarkModeInvertToRgba`, `convertPdfToDarkMode`)**: Invert bright white PDF pages into OLED Pitch Black, Obsidian Slate, or Warm Amber Night themes while preserving colored accents.
+- **Page Border & Decorative Frame Builder (`applyPageBorderFrameToPdf`)**: Apply Classic Single, Double Formal, Ornamental Certificate, or Legal Pleading Margin Rule vector frames around PDF pages.
+- **Page Duplicator & Section Divider Inserter (`duplicateOrInsertDividerPages`)**: Clone any page N times or insert clean typographic Section Divider cover pages before any chosen page slot.
+- **Scale-to-Fit Printable Margin Shrinker (`shrinkPagesForSafePrintMargin`)**: Uniformly scale edge-to-edge PDF content into a centered safe-print margin zone with optional cut guide so printers never clip edges.
+- **6-Up / 9-Up Compact Handout Grid Builder (`createCompactHandoutGridPdf`)**: Impose 6 or 9 slide pages per A4 Portrait or Landscape sheet with borders and page labels for compact study handouts.
+- **Facing Two-Page Spread Stitcher (`stitchPagesIntoFacingSpreads`)**: Stitch consecutive single pages side-by-side into wide magazine/book spreads with optional solo cover page and center fold rule.
+- **HTML / Rich Text Snippet → Styled Vector PDF (`parseHtmlSnippetToBlocks`, `convertHtmlSnippetToPdf`)**: Parse offline HTML headings, paragraphs, lists, blockquotes, horizontal rules, and code blocks into a paginated vector PDF (zero-file ready).
+- **PDF → Clean Standalone HTML Webpage Exporter (`buildStandaloneHtmlFromPages`, `convertPdfToStandaloneHtml`)**: Export any PDF into a single self-contained, responsive HTML5 webpage with embedded Obsidian or Light CSS and page navigation.
+- **Multi-Photo Album & Contact Sheet Grid PDF (`buildPhotoContactSheetPdf`)**: Arrange multiple PNG/JPEG photos into 2×2, 2×3, or 3×3 contact sheet PDFs with aspect-fit framing and filename captions (zero-file ready with 4 Demo Photos).
+- **Page-by-Page Size & Content Stream Bloat Analyzer (`analyzePdfPageBloat`)**: Profile raw content-stream bytes, embedded image XObject bytes, image counts, and font counts per page to pinpoint heavy bloat pages.
+- **Monochrome Halftone / Bayer Dithered Archival PDF (`applyOrderedBayerDitherRgba`, `convertPdfToMonochromeDithered`)**: Apply ordered 4×4 Bayer matrix dithering for compact pure 1-bit monochrome archival PDFs.
+- **Scanned Page Auto-Deskew Angle Detector & Straightener (`estimateSkewAngleDegFromRgba`, `autoDeskewPdfPages`)**: Estimate crooked scan tilt (−8° to +8°) via horizontal projection-profile variance and automatically rotate pages upright.
+- **Tests & Offline Cache**: Added `src/tests/pdfEngineV50.test.ts` (**137/137 total passing `node:test` tests**) and upgraded Service Worker cache to `pocketpdf-offline-v15`.
+
 ## [4.3.0] - 2026-12-09
 
 ### Added (Part 4 — Final 12 Offline Intelligence, OCR-Prep, Preflight, Layout & Chain-of-Custody Tools → 100 Studio Tools / 106 Live Features Milestone!)

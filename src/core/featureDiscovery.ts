@@ -212,6 +212,102 @@ const INTENT_RULES: IntentRule[] = [
     boostIds: ['multiPdfSearchIndexer', 'merkleAuditPackager', 'docRulesTaggerEngine'],
     label: 'Multi-PDF concordance search, SHA-256 Merkle proof & auto-classifier',
   },
+  {
+    triggers: ['shape', 'arrow', 'callout', 'draw box', 'logo', 'stamp logo', 'image overlay', 'border', 'frame', 'dark mode', 'night mode', 'oled', 'invert'],
+    boostTags: ['edit', 'branding', 'viewer'],
+    boostIds: ['vectorShapeCallout', 'imageOverlayStamper', 'pageBorderFrame', 'darkModeInverter'],
+    label: 'Shapes/callouts, logo overlay, decorative frames & OLED dark mode',
+  },
+  {
+    triggers: ['duplicate page', 'section divider', 'safe margin', 'shrink to fit', '6-up', '9-up', 'handout', 'facing spread', 'two page spread'],
+    boostTags: ['pages', 'print', 'layout'],
+    boostIds: ['pageDuplicatorDivider', 'safePrintMarginShrinker', 'compactHandoutGrid', 'facingSpreadStitcher'],
+    label: 'Page duplication/dividers, safe print margins, 6/9-up grids & facing spreads',
+  },
+  {
+    triggers: ['html to pdf', 'pdf to html', 'webpage', 'rich text', 'contact sheet', 'photo album', 'photo grid', 'collage'],
+    boostTags: ['conversion', 'html', 'gallery'],
+    boostIds: ['htmlSnippetToPdf', 'pdfToStandaloneHtml', 'photoContactSheetPdf'],
+    label: 'HTML ↔ PDF conversion & multi-photo contact sheet albums',
+  },
+  {
+    triggers: ['page bloat', 'heaviest page', 'why pdf big', 'dither', 'bayer', 'halftone', '1-bit', 'deskew', 'crooked scan', 'straighten scan'],
+    boostTags: ['compression', 'scanner', 'monochrome'],
+    boostIds: ['pageSizeBloatAnalyzer', 'monochromeDitherArchiver', 'autoDeskewStraightener'],
+    label: 'Page bloat profiling, Bayer 1-bit archival dithering & scan auto-deskew',
+  },
+  {
+    triggers: ['permissions', 'print lock', 'copy lock', 'encryption audit', 'steganography', 'invisible watermark', 'forensic fingerprint', 'signature field', 'sign here', 'rename form fields', 'bulk prefix', 'tooltip'],
+    boostTags: ['security', 'forensics', 'forms', 'signatures'],
+    boostIds: ['permissionLockInspector', 'steganographyTextWatermark', 'signatureFieldPlacer', 'formFieldRenamerBulk'],
+    label: 'Permissions audit, invisible stego ID, /Sig placeholder & bulk form renamer',
+  },
+  {
+    triggers: ['export comments', 'review notes', 'annotation report', 'flatten annotations', 'bake comments', 'structural diff', 'metadata diff', 'custom metadata', 'xmp'],
+    boostTags: ['review', 'annotations', 'diff', 'metadata'],
+    boostIds: ['annotationSummaryExporter', 'annotationFlattenerBaker', 'structuralSchemaDiff', 'deepXmpCustomMetaEditor'],
+    label: 'Annotation report export/flattening, structural PDF diff & custom metadata studio',
+  },
+  {
+    triggers: ['hex viewer', 'raw pdf', 'xref', 'trailer', 'pdf/a', 'pdf/x', 'pdf/ua', 'compliance', 'corrupt pdf', 'damaged pdf', 'salvage', 'repair broken'],
+    boostTags: ['developer', 'validation', 'repair', 'salvage'],
+    boostIds: ['pdfSyntaxHexInspector', 'pdfStandardsComplianceChecker', 'corruptPdfSalvageRebuilder'],
+    label: 'Raw PDF syntax/hex lab, PDF/A·X·UA compliance validator & corrupt PDF salvage',
+  },
+  {
+    triggers: ['reading order', 'screen reader', 'alt text', 'doi', 'arxiv', 'isbn', 'bibtex', 'citations', 'invoice extractor', 'gstin', 'receipt parser', 'grand total'],
+    boostTags: ['accessibility', 'academic', 'business', 'finance'],
+    boostIds: ['readingOrderTextAuditor', 'citationFootnoteExtractor', 'invoiceReceiptFieldExtractor'],
+    label: 'Reading-order audit, DOI/BibTeX citation harvester & offline GST invoice extractor',
+  },
+  {
+    triggers: ['pagelabels', 'roman numerals', 'front matter', 'viewer preferences', 'two page spread', 'duplex print', 'batch watermark', 'batch bates', 'strip header', 'remove footer'],
+    boostTags: ['pages', 'viewer', 'batch', 'margins'],
+    boostIds: ['pageLabelNumberingStudio', 'viewerPreferencesStudio', 'batchWatermarkStamperZip', 'headerFooterCropStripper'],
+    label: 'Logical /PageLabels, viewer preferences, batch watermark ZIP & header/footer stripper',
+  },
+  {
+    triggers: ['dot grid', 'graph paper', 'isometric', 'music staff', 'stationery', 'plain text', 'dehyphenate', 'reflow', 'keyword highlight', 'regex audit'],
+    boostTags: ['stationery', 'text', 'review'],
+    boostIds: ['vectorLineGridNotebook', 'pdfToPlainTextCleaner', 'keywordRegexRedactionAudit'],
+    label: 'Vector stationery paper, smart plain-text reflow & keyword highlight audit',
+  },
+  {
+    triggers: ['color space', 'spot color', 'transparency', 'smask', 'image dpi', 'low res', 'object graph', 'treemap', 'stream size'],
+    boostTags: ['preflight', 'images', 'developer'],
+    boostIds: ['colorSpaceChannelInspector', 'imageResolutionAuditLab', 'pdfObjectSizeTreeMap'],
+    label: 'Color space/transparency audit, image DPI preflight & object stream treemap',
+  },
+  {
+    triggers: ['checklist pdf', 'fillable checklist', 'survey form', 'auto bookmarks', 'heading detector', 'ical qr', 'event qr', 'asset tag', 'flashcards', 'study cards'],
+    boostTags: ['forms', 'bookmarks', 'qr', 'study'],
+    boostIds: ['formCheckboxRadioMatrix', 'bookmarkOutlineAutoBuilder', 'qrContactEventPdfCard', 'studyFlashcardsPdfBuilder'],
+    label: 'Checklist AcroForms, auto-heading bookmarks, event/asset QR sheets & study flashcards',
+  },
+  {
+    triggers: ['macro workflow', 'workflow chain', 'divider merge', 'binder merge', 'thumbnail sheet', 'contact sheet', 'wall poster', 'blueprint tile'],
+    boostTags: ['automation', 'workflow', 'batch', 'print'],
+    boostIds: ['pdfMacroWorkflowRunner', 'batchPdfMergerCoverDivider', 'pdfPageGridThumbnailSheet', 'pdfPosterBannerBlueprint'],
+    label: 'Offline macro chains, divider binder merge, thumbnail contact sheets & wall poster tiler',
+  },
+  {
+    triggers: ['redline', 'contract diff', 'amendment report', 'forensic evidence', 'chain of custody', 'evidence zip', 'affidavit'],
+    boostTags: ['legal', 'forensics', 'diff', 'security'],
+    boostIds: ['legalRedlineClauseComparer', 'pdfDigitalEvidencePackager', 'pdfMetadataBatchScrubberZip'],
+    label: 'Contract redline amendment PDFs, forensic evidence custody bundles & batch metadata scrub',
+  },
+  {
+    triggers: ['ats resume', 'cv builder', 'business proposal', 'sow', 'statement of work', 'meeting minutes', 'mom', 'action items'],
+    boostTags: ['business', 'resume', 'productivity', 'generator'],
+    boostIds: ['resumeStructuredPdfBuilder', 'businessProposalBriefBuilder', 'meetingMinutesActionPdf'],
+    label: 'ATS vector resumes, business proposals / SOW & interactive meeting minutes (MoM)',
+  },
+  {
+    triggers: ['classification ribbon', 'confidential banner', 'font subset', 'tounicode', 'cmap', 'pdf/ua', 'accessibility fix', 'bulk qr', 'csv qr'],
+    boostTags: ['accessibility', 'fonts', 'qr', 'security'],
+    boostIds: ['pdfTextWatermarkPatternLab', 'pdfFontSubsetTextExtractor', 'pdfAccessibilityTagAuditFix', 'offlineQrBatchCsvSheet'],
+    label: 'Classification banners, font/CMap inspection, PDF/UA quick-fixer & bulk CSV QR sheets',
+  },
 ];
 
 export const SUGGESTED_INTENT_PROMPTS: Array<{ label: string; query: string }> = [

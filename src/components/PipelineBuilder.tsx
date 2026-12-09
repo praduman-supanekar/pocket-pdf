@@ -1,16 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   CheckCircle2,
+  CopyPlus,
   Download,
+  GripVertical,
   Layers,
   Play,
   Plus,
   Trash2,
   Upload,
 } from 'lucide-react';
+import type { SavedPipelineTemplate } from '../core/personalization';
 import {
   exportPipelineRecipeJson,
   getStepLabel,
@@ -23,6 +28,7 @@ import {
 } from '../core/pipeline';
 import type { PageSizePreset } from '../core/pdfEngine';
 import { formatBytes } from '../core/privacyProof';
+import { validatePipelinePlan } from '../core/uxArchitecture';
 import type { LoadedPdfFile, SessionReceiptEntry, ToastTone } from '../types/session';
 import { triggerFileDownload, triggerPdfDownload } from '../utils/download';
 import { ActiveFileDeck } from './ActiveFileDeck';
@@ -30,11 +36,13 @@ import { HeroDropzone } from './HeroDropzone';
 import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
 import { ActionButton } from './ui/ActionButton';
 import { GlassCard } from './ui/GlassCard';
-import { StatusBadge } from './ui/StatusBadge';
 
 interface PipelineBuilderProps {
   files: LoadedPdfFile[];
   loadingDemo: boolean;
+  savedTemplates?: SavedPipelineTemplate[];
+  onSaveTemplate?: (name: string, steps: PipelineStep[]) => void;
+  onDeleteTemplate?: (templateId: string) => void;
   onAddFiles: (files: FileList) => void;
   onLoadDemo: (addSecond?: boolean) => void;
   onRemoveFile: (id: string) => void;
@@ -60,8 +68,12 @@ const ADDABLE_STEPS: Array<{ type: PipelineStep['type']; label: string }> = [
   { type: 'optimize', label: 'Optimize' },
 ];
 
+function createStepId(type: PipelineStep['type']): string {
+  return `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 function createDefaultStep(type: PipelineStep['type']): PipelineStep {
-  const id = `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = createStepId(type);
   switch (type) {
     case 'merge':
       return { id, type: 'merge' };
@@ -110,9 +122,18 @@ function createDefaultStep(type: PipelineStep['type']): PipelineStep {
   }
 }
 
+function clonePipelineStep(step: PipelineStep): PipelineStep {
+  const copy = JSON.parse(JSON.stringify(step)) as PipelineStep;
+  copy.id = createStepId(step.type);
+  return copy;
+}
+
 export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
   files,
   loadingDemo,
+  savedTemplates = [],
+  onSaveTemplate,
+  onDeleteTemplate,
   onAddFiles,
   onLoadDemo,
   onRemoveFile,
@@ -124,13 +145,27 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
 }) => {
   const [selectedRecipeName, setSelectedRecipeName] = useState(PIPELINE_RECIPES[0].name);
   const [steps, setSteps] = useState<PipelineStep[]>(() =>
-    PIPELINE_RECIPES[0].steps.map((s) => ({ ...s }))
+    PIPELINE_RECIPES[0].steps.map((s) => clonePipelineStep(s))
   );
+  const [templateName, setTemplateName] = useState('');
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PipelineResult | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const recipeInputRef = useRef<HTMLInputElement>(null);
+
+  const validation = useMemo(
+    () => validatePipelinePlan(steps, files.length),
+    [steps, files.length]
+  );
+
+  useEffect(() => {
+    if (result && resultRef.current) {
+      resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [result]);
 
   const handleExportRecipeJson = () => {
     const json = exportPipelineRecipeJson(selectedRecipeName, steps);
@@ -153,7 +188,7 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
       const raw = await file.text();
       const parsed = parsePipelineRecipeJson(raw);
       setSelectedRecipeName(parsed.name);
-      setSteps(parsed.steps);
+      setSteps(parsed.steps.map((s) => clonePipelineStep(s)));
       setError(null);
       setResult(null);
       onNotify(
@@ -168,15 +203,9 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (result && resultRef.current) {
-      resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [result]);
-
-  const applyRecipe = (recipe: PipelineRecipe) => {
+  const applyRecipe = (recipe: Pick<PipelineRecipe, 'name' | 'steps'>) => {
     setSelectedRecipeName(recipe.name);
-    setSteps(recipe.steps.map((s) => ({ ...s })));
+    setSteps(recipe.steps.map((s) => clonePipelineStep(s)));
     setResult(null);
     setError(null);
   };
@@ -184,6 +213,16 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
   const addStep = (type: PipelineStep['type']) => {
     setSelectedRecipeName('Custom Pipeline');
     setSteps((prev) => [...prev, createDefaultStep(type)]);
+    setResult(null);
+  };
+
+  const duplicateStep = (index: number) => {
+    setSelectedRecipeName('Custom Pipeline');
+    setSteps((prev) => {
+      const copy = [...prev];
+      copy.splice(index + 1, 0, clonePipelineStep(prev[index]));
+      return copy;
+    });
     setResult(null);
   };
 
@@ -204,23 +243,39 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
     });
   };
 
+  const reorderByDrop = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    setSteps((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    });
+    setResult(null);
+  };
+
   const updateStep = (id: string, updater: (step: PipelineStep) => PipelineStep) => {
     setSteps((prev) => prev.map((s) => (s.id === id ? updater(s) : s)));
+  };
+
+  const handleSaveCustomTemplate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = templateName.trim() || selectedRecipeName;
+    if (!name || steps.length === 0 || !onSaveTemplate) return;
+    onSaveTemplate(name, steps);
+    setTemplateName('');
+    setSelectedRecipeName(name);
+    onNotify('success', 'Workflow Template Saved', `Saved "${name}" locally in this browser.`);
   };
 
   const handleRunPipeline = async () => {
     setError(null);
     setResult(null);
-    if (files.length === 0) {
-      const msg = 'Load at least one PDF document (or tap Load Demo PDF) to run the pipeline.';
+    if (!validation.valid) {
+      const firstErr = validation.issues.find((i) => i.level === 'error');
+      const msg = firstErr?.message ?? 'Fix pipeline validation issues before running.';
       setError(msg);
-      onNotify('error', 'No PDF Loaded', msg);
-      return;
-    }
-    if (steps.length === 0) {
-      const msg = 'Add at least one step to execute the pipeline.';
-      setError(msg);
-      onNotify('error', 'Empty Pipeline', msg);
+      onNotify('error', 'Pipeline Validation', msg);
       return;
     }
 
@@ -256,76 +311,171 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
     }
   };
 
+  const stepStageComplete = [
+    steps.length > 0,
+    files.length > 0,
+    validation.valid,
+    Boolean(result),
+  ];
+
   return (
     <div className="space-y-6 min-w-0">
-      <div className="space-y-2">
-        <StatusBadge tone="violet" icon={<Layers className="w-3.5 h-3.5" />}>
-          Atomic Multi-Step Execution
-        </StatusBadge>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-50">
-          Batch Pipeline Studio
-        </h1>
-        <p className="text-sm sm:text-base text-slate-400 max-w-2xl">
-          Chain multiple PDF tools into one deterministic offline pass and receive a single
-          cryptographic SHA-256 privacy receipt.
-        </p>
-      </div>
+      {/* Header + Clean Stage Overview */}
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-violet-300 inline-flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Deterministic Multi-Step Execution · Local RAM</span>
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-50">
+            Batch Pipeline Studio
+          </h1>
+          <p className="text-sm sm:text-base text-slate-400 max-w-2xl">
+            Build reusable PDF automation workflows in clear stages — export any workflow to JSON
+            for identical Termux CLI runs.
+          </p>
+        </div>
 
-      {/* Preset Recipe Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {PIPELINE_RECIPES.map((recipe) => {
-          const isSelected = selectedRecipeName === recipe.name;
-          return (
-            <button
-              key={recipe.id}
-              type="button"
-              onClick={() => applyRecipe(recipe)}
-              className={`w-full min-w-0 overflow-hidden text-left rounded-2xl border p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3 ${
-                isSelected
-                  ? 'glass-card-elevated border-[#00E5FF]/55'
-                  : 'glass-card border-slate-800/80 hover:border-slate-700'
+        {/* Clean 4-Stage Progress Indicator */}
+        <ol
+          aria-label="Pipeline stages"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs"
+        >
+          {[
+            { num: '1', label: 'Select Workflow & PDFs', done: stepStageComplete[0] && stepStageComplete[1] },
+            { num: '2', label: 'Add & Order Steps', done: stepStageComplete[0] },
+            { num: '3', label: 'Validate & Run', done: stepStageComplete[2] },
+            { num: '4', label: 'Review Output', done: stepStageComplete[3] },
+          ].map((stage) => (
+            <li
+              key={stage.num}
+              className={`rounded-xl border px-3 py-2.5 flex items-center gap-2.5 ${
+                stage.done
+                  ? 'border-emerald-500/35 bg-emerald-500/8 text-slate-100'
+                  : 'border-slate-800 bg-[#0b1229]/70 text-slate-400'
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-slate-100 truncate">{recipe.name}</h2>
-                  <span className="text-xs font-mono tabular-nums text-[#00E5FF] shrink-0">
-                    {recipe.steps.length} steps
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">
-                  {recipe.description}
-                </p>
-              </div>
-              <p className="text-xs text-slate-300 font-mono truncate">
-                {recipe.steps.map((s) => s.type).join(' → ')}
-              </p>
-            </button>
-          );
-        })}
+              <span
+                className={`flex h-6 w-6 items-center justify-center rounded-lg font-mono text-[11px] font-semibold shrink-0 ${
+                  stage.done
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'bg-[#050816] text-slate-400 border border-slate-700'
+                }`}
+              >
+                {stage.num}
+              </span>
+              <span className="font-medium truncate">{stage.label}</span>
+            </li>
+          ))}
+        </ol>
       </div>
 
-      {/* File Deck or Dropzone */}
-      {files.length === 0 ? (
-        <HeroDropzone
-          loadingDemo={loadingDemo}
-          onAddFiles={onAddFiles}
-          onLoadDemo={() => onLoadDemo(false)}
-        />
-      ) : (
-        <ActiveFileDeck
-          files={files}
-          multiFile={true}
-          loadingDemo={loadingDemo}
-          onAddFiles={onAddFiles}
-          onLoadDemo={onLoadDemo}
-          onRemoveFile={onRemoveFile}
-          onMoveFile={onMoveFile}
-          onRequestClearSession={onRequestClearSession}
-        />
-      )}
+      {/* STAGE 1: Select Preset or Saved Workflow + Load Input Files */}
+      <section aria-label="Step 1: Select workflow and input documents" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-100">
+            Step 1 · Choose a Preset or Saved Template
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-slate-500">
+            {PIPELINE_RECIPES.length + savedTemplates.length} templates
+          </span>
+        </div>
 
-      {/* Pipeline Step Chain */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {PIPELINE_RECIPES.map((recipe) => {
+            const isSelected = selectedRecipeName === recipe.name;
+            return (
+              <button
+                key={recipe.id}
+                type="button"
+                onClick={() => applyRecipe(recipe)}
+                className={`w-full min-w-0 overflow-hidden text-left rounded-2xl border p-4 transition-colors flex flex-col justify-between gap-2.5 ${
+                  isSelected
+                    ? 'glass-card-elevated border-[#00E5FF]/55'
+                    : 'glass-card border-slate-800/80 hover:border-slate-700'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-slate-100 truncate">{recipe.name}</h3>
+                    <span className="text-xs font-mono tabular-nums text-[#00E5FF] shrink-0">
+                      {recipe.steps.length} steps
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+                    {recipe.description}
+                  </p>
+                </div>
+                <p className="text-[11px] text-slate-300 font-mono truncate">
+                  {recipe.steps.map((s) => s.type).join(' → ')}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* User Saved Custom Templates */}
+        {savedTemplates.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Saved Custom Workflows
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {savedTemplates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="rounded-xl border border-slate-800 bg-[#0b1229]/75 p-3 flex items-center justify-between gap-2 min-w-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => applyRecipe({ name: tpl.name, steps: tpl.steps })}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="text-xs font-semibold text-slate-100 truncate hover:text-[#00E5FF]">
+                      {tpl.name}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
+                      {tpl.steps.length} steps · {tpl.steps.map((s) => s.type).join(' → ')}
+                    </p>
+                  </button>
+                  {onDeleteTemplate && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTemplate(tpl.id)}
+                      aria-label={`Delete saved workflow ${tpl.name}`}
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Input Documents */}
+        {files.length === 0 ? (
+          <HeroDropzone
+            loadingDemo={loadingDemo}
+            onAddFiles={onAddFiles}
+            onLoadDemo={() => onLoadDemo(false)}
+          />
+        ) : (
+          <ActiveFileDeck
+            files={files}
+            multiFile={true}
+            loadingDemo={loadingDemo}
+            onAddFiles={onAddFiles}
+            onLoadDemo={onLoadDemo}
+            onRemoveFile={onRemoveFile}
+            onMoveFile={onMoveFile}
+            onRequestClearSession={onRequestClearSession}
+          />
+        )}
+      </section>
+
+      {/* STAGE 2 & 3: Add, Reorder, Duplicate & Configure Steps */}
       <GlassCard role="region" aria-label="Pipeline Steps" className="space-y-5">
         <input
           ref={recipeInputRef}
@@ -339,15 +489,15 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
             e.target.value = '';
           }}
         />
+
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-100">
-                Active Chain: {selectedRecipeName}
+                Step 2 · Operations Chain ({selectedRecipeName})
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Each step pipes output bytes directly to the next step in local RAM. Export JSON to
-                run identically in Termux CLI.
+                Drag steps to reorder, duplicate any operation, or configure parameters inline.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -370,13 +520,14 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
               </ActionButton>
             </div>
           </div>
+
           <div className="flex flex-wrap gap-1.5">
             {ADDABLE_STEPS.map((item) => (
               <button
                 key={item.type}
                 type="button"
                 onClick={() => addStep(item.type)}
-                className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-xl border border-slate-700 bg-[#050816]/90 text-xs font-medium text-slate-200 hover:border-[#00E5FF]/60 hover:text-[#00E5FF] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-xl border border-slate-700 bg-[#050816]/90 text-xs font-medium text-slate-200 hover:border-[#00E5FF]/60 hover:text-[#00E5FF] transition-colors whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 text-[#00E5FF]" aria-hidden="true" />
                 {item.label}
@@ -385,18 +536,48 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
           </div>
         </div>
 
+        {/* Ordered Draggable Step List */}
         {steps.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400">
-            No steps queued. Select a preset recipe above or add steps to build a custom chain.
+            No operations queued. Pick a preset above or tap any operation button to add a step.
           </div>
         ) : (
           <ol className="space-y-2.5">
             {steps.map((step, index) => (
               <li
                 key={step.id}
-                className="rounded-xl border border-slate-800 bg-[#050816]/85 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                draggable
+                onDragStart={() => setDragIndex(index)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverIndex(index);
+                }}
+                onDragLeave={() => setDragOverIndex(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragIndex !== null) reorderByDrop(dragIndex, index);
+                  setDragIndex(null);
+                  setDragOverIndex(null);
+                }}
+                onDragEnd={() => {
+                  setDragIndex(null);
+                  setDragOverIndex(null);
+                }}
+                className={`rounded-xl border bg-[#050816]/85 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors ${
+                  dragOverIndex === index
+                    ? 'border-[#00E5FF] bg-[#00E5FF]/8'
+                    : 'border-slate-800'
+                }`}
               >
                 <div className="flex items-start md:items-center gap-3 min-w-0 flex-1">
+                  <span
+                    className="hidden sm:flex items-center text-slate-600 cursor-grab active:cursor-grabbing shrink-0"
+                    title="Drag to reorder"
+                    aria-hidden="true"
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </span>
+
                   <span className="font-mono text-xs text-[#00E5FF] tabular-nums pt-0.5 md:pt-0 shrink-0">
                     {String(index + 1).padStart(2, '0')}.
                   </span>
@@ -507,10 +688,19 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
                 <div className="flex items-center gap-1 shrink-0 self-end md:self-center">
                   <button
                     type="button"
+                    onClick={() => duplicateStep(index)}
+                    aria-label={`Duplicate step ${index + 1}`}
+                    title="Duplicate step"
+                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-slate-400 hover:text-[#00E5FF]"
+                  >
+                    <CopyPlus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     disabled={index === 0}
                     onClick={() => moveStep(index, -1)}
                     aria-label={`Move step ${index + 1} up`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-100 disabled:opacity-30"
+                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-100 disabled:opacity-30"
                   >
                     <ArrowUp className="w-4 h-4" />
                   </button>
@@ -519,7 +709,7 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
                     disabled={index === steps.length - 1}
                     onClick={() => moveStep(index, 1)}
                     aria-label={`Move step ${index + 1} down`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-100 disabled:opacity-30"
+                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-100 disabled:opacity-30"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
@@ -527,7 +717,7 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
                     type="button"
                     onClick={() => removeStep(step.id)}
                     aria-label={`Remove step ${index + 1}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-400"
+                    className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-400"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -536,6 +726,65 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
             ))}
           </ol>
         )}
+
+        {/* Save Custom Workflow Template Inline Bar */}
+        {onSaveTemplate && steps.length > 0 && (
+          <form
+            onSubmit={handleSaveCustomTemplate}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-3 border-t border-slate-800/80"
+          >
+            <input
+              type="text"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              placeholder="Save this chain as a local template (e.g. Monthly Invoice Pack)..."
+              aria-label="Template name"
+              className="flex-1 min-h-[42px] rounded-xl border border-slate-700 bg-[#050816] px-3.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none"
+            />
+            <ActionButton
+              type="submit"
+              variant="secondary"
+              size="sm"
+              icon={<BookmarkPlus className="w-3.5 h-3.5 text-[#00E5FF]" />}
+            >
+              Save Template
+            </ActionButton>
+          </form>
+        )}
+
+        {/* STAGE 3: Live Pipeline Validation Summary */}
+        <div
+          aria-label="Pipeline validation status"
+          className={`rounded-xl border px-3.5 py-3 text-xs space-y-1.5 ${
+            validation.valid
+              ? 'border-emerald-500/30 bg-emerald-500/8 text-emerald-200'
+              : 'border-amber-500/35 bg-amber-500/8 text-amber-100'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            {validation.valid ? (
+              <>
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>
+                  Step 3 · Validated ({steps.length} {steps.length === 1 ? 'step' : 'steps'} ready
+                  for {files.length} {files.length === 1 ? 'PDF' : 'PDFs'})
+                </span>
+              </>
+            ) : (
+              <>
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                <span>Step 3 · Pre-Run Validation Required</span>
+              </>
+            )}
+          </div>
+          {validation.issues.length > 0 && (
+            <ul className="space-y-1 pl-6 list-disc text-slate-300">
+              {validation.issues.map((issue, idx) => (
+                <li key={idx}>{issue.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         {error && (
           <div
@@ -549,7 +798,7 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
 
         <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80">
           <span className="text-xs font-mono tabular-nums text-slate-400">
-            {steps.length} {steps.length === 1 ? 'step' : 'steps'} queued
+            Input ({files.length} PDF) → {steps.length} operations → Verified PDF
           </span>
           <ActionButton
             variant="primary"
@@ -564,11 +813,13 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
         </div>
       </GlassCard>
 
-      {/* Step Execution Breakdown + Receipt */}
+      {/* STAGE 4: Step Execution Breakdown + Integrity Receipt */}
       {result && (
         <div ref={resultRef} className="space-y-4">
           <GlassCard role="region" aria-label="Pipeline Execution Log" padding="sm">
-            <h3 className="text-sm font-semibold text-slate-100 mb-3">Step-by-Step Execution</h3>
+            <h3 className="text-sm font-semibold text-slate-100 mb-3">
+              Step 4 · Execution Breakdown
+            </h3>
             <div className="divide-y divide-slate-800/75">
               {result.stepLogs.map((log, i) => (
                 <div
@@ -592,6 +843,7 @@ export const PipelineBuilder: React.FC<PipelineBuilderProps> = ({
           <PrivacyReceiptPanel
             receipt={result.receipt}
             outputFilename="pocketpdf-pipeline-output.pdf"
+            outputBytes={result.bytes}
             onDownload={() => triggerPdfDownload(result.bytes, 'pocketpdf-pipeline-output.pdf')}
             onChainIntoNextTool={async () => {
               await onChainOutput(result.bytes, 'pocketpdf-pipeline-output.pdf');

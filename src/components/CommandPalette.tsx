@@ -1,428 +1,545 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BookOpen,
-  Command,
+  ArrowRight,
+  Clock,
   Compass,
-  CornerDownLeft,
-  FileSearch,
-  FolderKanban,
-  Layers,
+  FilePlus2,
+  History,
   Search,
-  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { queryFeatures } from '../core/featureDiscovery';
 import {
-  FEATURE_CATEGORIES,
   FEATURE_CATEGORY_MAP,
   FEATURE_REGISTRY,
   isFeatureRunnable,
-  type FeatureCategoryId,
   type FeatureRegistryItem,
 } from '../core/featureRegistry';
-import type { NavSection } from '../types/session';
+import type { PersonalizationState } from '../core/personalization';
+import {
+  getRelatedFeatures,
+  SEARCH_SUGGESTION_QUERIES,
+} from '../core/uxArchitecture';
 import { getFeatureIconComponent } from './featureIcons';
-import { TOOLS } from './toolRegistry';
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  personalization: PersonalizationState;
   onLaunchFeature: (item: FeatureRegistryItem) => void;
-  onSelectSection: (section: NavSection) => void;
-  onJumpToCategory?: (catId: FeatureCategoryId) => void;
+  onOpenFeatureCenter: () => void;
   onLoadDemo: () => void;
   onRequestPanicWipe: () => void;
-  hasActiveData: boolean;
-  favoriteIds: string[];
-  recentIds: string[];
+  onRecordSearch?: (query: string) => void;
+  onClearSearchHistory?: () => void;
+  hasLoadedFiles: boolean;
 }
 
-interface PaletteEntry {
-  id: string;
-  kind: 'feature' | 'category' | 'nav' | 'action';
-  title: string;
-  subtitle: string;
-  badge: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onSelect: () => void;
-  destructive?: boolean;
-}
+type PaletteEntry =
+  | {
+      kind: 'feature';
+      id: string;
+      feature: FeatureRegistryItem;
+      section: string;
+      matchHint?: string;
+    }
+  | {
+      kind: 'action';
+      id: string;
+      title: string;
+      subtitle: string;
+      section: string;
+      icon: 'demo' | 'center' | 'wipe';
+      disabled?: boolean;
+      onRun: () => void;
+    };
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   onClose,
+  personalization,
   onLaunchFeature,
-  onSelectSection,
-  onJumpToCategory,
+  onOpenFeatureCenter,
   onLoadDemo,
   onRequestPanicWipe,
-  hasActiveData,
-  favoriteIds,
-  recentIds,
+  onRecordSearch,
+  onClearSearchHistory,
+  hasLoadedFiles,
 }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      setSelectedIndex(0);
-      const timer = setTimeout(() => inputRef.current?.focus(), 20);
-      return () => clearTimeout(timer);
-    }
+    if (!open) return;
+    setQuery('');
+    setSelectedIndex(0);
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
-  const favSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  const entries = useMemo<PaletteEntry[]>(() => {
+    const trimmed = query.trim();
+    const list: PaletteEntry[] = [];
 
-  const navAndActionEntries = useMemo<PaletteEntry[]>(
-    () => [
-      {
-        id: 'nav-features',
-        kind: 'nav',
-        title: 'Open Feature Discovery Center',
-        subtitle: `Explore all ${FEATURE_REGISTRY.length} features across ${FEATURE_CATEGORIES.length} PDF domains.`,
-        badge: 'Discovery',
-        icon: Compass,
-        onSelect: () => {
-          onSelectSection('features');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-studio',
-        kind: 'nav',
-        title: 'Open Tool Studio',
-        subtitle: 'Interactive PDF workspace for editing, converting, signing, and redacting.',
-        badge: 'Workspace',
-        icon: Wrench,
-        onSelect: () => {
-          onSelectSection('studio');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-reader',
-        kind: 'nav',
-        title: 'Open Mobile PDF Reader',
-        subtitle: 'Offline page-by-page viewer with zoom, search, and Dark Mode invert.',
-        badge: 'Workspace',
-        icon: BookOpen,
-        onSelect: () => {
-          onSelectSection('reader');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-pipeline',
-        kind: 'nav',
-        title: 'Open Batch Pipeline Studio',
-        subtitle: 'Chain multiple offline PDF transformations into a single deterministic run.',
-        badge: 'Workspace',
-        icon: Layers,
-        onSelect: () => {
-          onSelectSection('pipeline');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-receipts',
-        kind: 'nav',
-        title: 'View SHA-256 Privacy Receipts',
-        subtitle: 'Inspect cryptographic proof hashes and byte deltas from this session.',
-        badge: 'Workspace',
-        icon: ShieldCheck,
-        onSelect: () => {
-          onSelectSection('receipts');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-metadata',
-        kind: 'nav',
-        title: 'Open Metadata Inspector',
-        subtitle: 'Inspect raw document /Info fields and scrub author/creator traces.',
-        badge: 'Workspace',
-        icon: FileSearch,
-        onSelect: () => {
-          onSelectSection('metadata');
-          onClose();
-        },
-      },
-      {
-        id: 'action-demo',
-        kind: 'action',
-        title: 'Load Demo PDF into Vault',
-        subtitle: 'Generate a 4-page sample PDF locally in memory for instant offline testing.',
-        badge: 'Quick Action',
-        icon: Sparkles,
-        onSelect: () => {
-          onLoadDemo();
-          onClose();
-        },
-      },
-      {
-        id: 'action-panic',
-        kind: 'action',
-        title: 'Vault Panic Wipe (Zeroize RAM)',
-        subtitle: hasActiveData
-          ? 'Overwrite loaded PDF byte buffers with zeroes, clear receipts & share inbox cache.'
-          : 'Zeroize memory buffers and clear local share inbox cache immediately.',
-        badge: 'Security',
-        icon: Trash2,
-        destructive: true,
-        onSelect: () => {
-          onClose();
-          onRequestPanicWipe();
-        },
-      },
-    ],
-    [hasActiveData, onClose, onLoadDemo, onRequestPanicWipe, onSelectSection]
-  );
-
-  const filtered = useMemo<PaletteEntry[]>(() => {
-    const q = query.trim().toLowerCase();
-
-    if (!q) {
-      // Show Recently Used + Favorites + Core Navigation cleanly when opened
-      const seen = new Set<string>();
-      const quickFeatures: PaletteEntry[] = [];
-
-      const pushFeature = (feat: FeatureRegistryItem, badgePrefix?: string) => {
-        if (seen.has(feat.id) || !isFeatureRunnable(feat)) return;
-        seen.add(feat.id);
-        quickFeatures.push({
-          id: `feat-${feat.id}`,
-          kind: 'feature',
-          title: feat.name,
-          subtitle: feat.description,
-          badge: badgePrefix ?? FEATURE_CATEGORY_MAP.get(feat.categoryId)?.name ?? 'Tool',
-          icon: getFeatureIconComponent(feat.iconKey),
-          onSelect: () => {
-            onLaunchFeature(feat);
+    if (!trimmed) {
+      // Quick actions
+      list.push(
+        {
+          kind: 'action',
+          id: 'act-feature-center',
+          title: 'Open Feature Discovery Center',
+          subtitle: `Browse all ${FEATURE_REGISTRY.length} tools organized across 8 domains`,
+          section: 'Quick Actions',
+          icon: 'center',
+          onRun: () => {
+            onOpenFeatureCenter();
             onClose();
           },
+        },
+        {
+          kind: 'action',
+          id: 'act-load-demo',
+          title: 'Load Demo PDF Document',
+          subtitle: 'Generate a local sample PDF in browser memory',
+          section: 'Quick Actions',
+          icon: 'demo',
+          onRun: () => {
+            onLoadDemo();
+            onClose();
+          },
+        }
+      );
+
+      // Recently used features
+      const recentItems = personalization.recentIds
+        .map((id) => FEATURE_REGISTRY.find((f) => f.id === id))
+        .filter((f): f is FeatureRegistryItem => Boolean(f))
+        .slice(0, 4);
+
+      for (const f of recentItems) {
+        list.push({
+          kind: 'feature',
+          id: `recent-${f.id}`,
+          feature: f,
+          section: 'Recently Used',
         });
-      };
-
-      for (const rId of recentIds.slice(0, 4)) {
-        const item = FEATURE_REGISTRY.find((f) => f.id === rId);
-        if (item) pushFeature(item, 'Recent');
-      }
-      for (const fId of favoriteIds.slice(0, 4)) {
-        const item = FEATURE_REGISTRY.find((f) => f.id === fId);
-        if (item) pushFeature(item, 'Favorite');
-      }
-      for (const feat of FEATURE_REGISTRY.slice(0, 6)) {
-        if (quickFeatures.length >= 8) break;
-        pushFeature(feat);
       }
 
-      return [...quickFeatures, ...navAndActionEntries.slice(0, 4)];
+      // Recommended / popular
+      const seen = new Set(recentItems.map((f) => f.id));
+      const recs = [...FEATURE_REGISTRY]
+        .filter((f) => isFeatureRunnable(f) && !seen.has(f.id))
+        .sort((a, b) => {
+          const scoreA = a.popularRank + (personalization.usageCounts[a.id] ?? 0) * 6;
+          const scoreB = b.popularRank + (personalization.usageCounts[b.id] ?? 0) * 6;
+          return scoreB - scoreA;
+        });
+      for (const f of recs.slice(0, 6)) {
+        list.push({
+          kind: 'feature',
+          id: `rec-${f.id}`,
+          feature: f,
+          section: 'Popular & Recommended',
+        });
+      }
+
+      if (hasLoadedFiles) {
+        list.push({
+          kind: 'action',
+          id: 'act-panic-wipe',
+          title: 'Clear Session & Overwrite Buffers',
+          subtitle: 'Remove loaded PDFs and receipts from active session',
+          section: 'Vault Controls',
+          icon: 'wipe',
+          onRun: () => {
+            onClose();
+            onRequestPanicWipe();
+          },
+        });
+      }
+
+      return list;
     }
 
-    // Typo-tolerant + intent-aware feature matches
-    const matchedFeatures = queryFeatures(FEATURE_REGISTRY, {
-      query: q,
-      statusFilter: 'local',
+    const results = queryFeatures(FEATURE_REGISTRY, {
+      query: trimmed,
+      statusFilter: 'all',
       sortBy: 'relevance',
-      favoriteIds: favSet,
-      recentIds,
-    })
-      .slice(0, 10)
-      .map((res): PaletteEntry => ({
-        id: `feat-${res.item.id}`,
+      favoriteIds: new Set(personalization.favorites),
+      recentIds: personalization.recentIds,
+      usageCounts: personalization.usageCounts,
+    }).slice(0, 14);
+    for (const r of results) {
+      list.push({
         kind: 'feature',
-        title: res.item.name,
-        subtitle: res.item.description,
-        badge: res.matchedReasons[0] ?? FEATURE_CATEGORY_MAP.get(res.item.categoryId)?.name ?? 'Tool',
-        icon: getFeatureIconComponent(res.item.iconKey),
-        onSelect: () => {
-          onLaunchFeature(res.item);
-          onClose();
-        },
-      }));
+        id: `search-${r.item.id}`,
+        feature: r.item,
+        section: r.item.status === 'COMING_SOON' ? 'Planned Roadmap' : 'Matching Tools',
+        matchHint: r.matchedReasons[0],
+      });
+    }
 
-    // Matching Categories (open Feature Center filtered to domain)
-    const matchedCategories: PaletteEntry[] = FEATURE_CATEGORIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)
-    )
-      .slice(0, 3)
-      .map((c) => ({
-        id: `cat-${c.id}`,
-        kind: 'category',
-        title: `Browse Category: ${c.name}`,
-        subtitle: c.description,
-        badge: 'Category',
-        icon: FolderKanban,
-        onSelect: () => {
-          if (onJumpToCategory) {
-            onJumpToCategory(c.id);
-          } else {
-            onSelectSection('features');
-          }
-          onClose();
-        },
-      }));
+    if (list.length > 0 && results[0] && isFeatureRunnable(results[0].item)) {
+      const shownIds = new Set(results.map((r) => r.item.id));
+      const related = getRelatedFeatures(results[0].item.id, 3).filter(
+        (rel) => !shownIds.has(rel.id)
+      );
+      for (const rel of related) {
+        list.push({
+          kind: 'feature',
+          id: `rel-${rel.id}`,
+          feature: rel,
+          section: 'Related Tools',
+          matchHint: `Related to ${results[0].item.shortTitle}`,
+        });
+      }
+    }
 
-    // Matching Workspace Nav & Actions
-    const matchedNav = navAndActionEntries.filter(
-      (entry) =>
-        entry.title.toLowerCase().includes(q) ||
-        entry.subtitle.toLowerCase().includes(q) ||
-        entry.badge.toLowerCase().includes(q)
-    );
-
-    return [...matchedFeatures, ...matchedCategories, ...matchedNav].slice(0, 14);
+    return list;
   }, [
-    favSet,
-    favoriteIds,
-    navAndActionEntries,
-    onClose,
-    onJumpToCategory,
-    onLaunchFeature,
-    onSelectSection,
     query,
-    recentIds,
+    personalization,
+    hasLoadedFiles,
+    onClose,
+    onLoadDemo,
+    onOpenFeatureCenter,
+    onRequestPanicWipe,
   ]);
 
   useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
+    setSelectedIndex((prev) => {
+      if (entries.length === 0) return 0;
+      return Math.min(prev, entries.length - 1);
+    });
+  }, [entries.length]);
+
+  const executeEntry = (entry: PaletteEntry) => {
+    if (query.trim().length >= 2) {
+      onRecordSearch?.(query.trim());
+    }
+    if (entry.kind === 'action') {
+      entry.onRun();
+      return;
+    }
+    onLaunchFeature(entry.feature);
+    onClose();
+  };
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex((prev) => (filtered.length > 0 ? (prev + 1) % filtered.length : 0));
+        setSelectedIndex((prev) => (entries.length === 0 ? 0 : (prev + 1) % entries.length));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setSelectedIndex((prev) =>
-          filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0
+          entries.length === 0 ? 0 : (prev - 1 + entries.length) % entries.length
         );
-      } else if (e.key === 'Enter' && filtered[selectedIndex]) {
+      } else if (e.key === 'Enter' && entries[selectedIndex]) {
         e.preventDefault();
-        filtered[selectedIndex].onSelect();
+        executeEntry(entries[selectedIndex]);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [filtered, onClose, open, selectedIndex]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, entries, selectedIndex, onClose, query]);
 
   if (!open) return null;
+
+  const groupedSections: Array<{ section: string; items: Array<{ entry: PaletteEntry; idx: number }> }> = [];
+  const sectionMap = new Map<string, Array<{ entry: PaletteEntry; idx: number }>>();
+  entries.forEach((entry, idx) => {
+    let bucket = sectionMap.get(entry.section);
+    if (!bucket) {
+      bucket = [];
+      sectionMap.set(entry.section, bucket);
+      groupedSections.push({ section: entry.section, items: bucket });
+    }
+    bucket.push({ entry, idx });
+  });
+
+  const liveCount = FEATURE_REGISTRY.filter(isFeatureRunnable).length;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Universal Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 backdrop-blur-sm px-3 pt-[10vh] pb-6"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      aria-label="Universal Offline Search"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-[#050816]/82 backdrop-blur-sm"
+      onClick={onClose}
     >
-      <div className="w-full max-w-xl rounded-2xl border border-[#00E5FF]/35 bg-[#070d22]/98 shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85)] overflow-hidden">
-        {/* Search Header */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-800/90">
+      <div
+        className="w-full max-w-2xl rounded-2xl glass-card-elevated border border-slate-700/90 overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Search Input Header */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800 bg-[#050816]/75">
           <Search className="w-5 h-5 text-[#00E5FF] shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${FEATURE_REGISTRY.length} features, categories, intents ("make pdf smaller")...`}
-            aria-label="Search commands, categories, and PDF features"
-            className="flex-1 bg-transparent text-sm sm:text-base text-slate-100 placeholder:text-slate-500 focus:outline-none min-w-0"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
+            placeholder='Try "make pdf smaller", "remove metadata", "compare contracts", "AES-256"...'
+            aria-label="Search tools, intents, formats, and commands"
+            className="flex-1 bg-transparent text-sm sm:text-base text-slate-100 placeholder:text-slate-500 focus:outline-none min-h-[42px]"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
+              aria-label="Clear search query"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close command palette"
-            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition-colors"
+            aria-label="Close Universal Search"
+            className="min-h-[36px] px-2.5 rounded-lg border border-slate-700 bg-[#0b1229] text-xs font-mono text-slate-400 hover:text-slate-100 transition-colors"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            Esc
           </button>
         </div>
 
+        {/* Recent Searches & Intent Suggestions Bar (Shown when query is empty) */}
+        {!query.trim() && (
+          <div className="px-4 py-3 border-b border-slate-800/80 bg-[#050816]/45 space-y-2.5">
+            {personalization.recentSearches.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 inline-flex items-center gap-1.5">
+                    <History className="w-3 h-3 text-[#00E5FF]" aria-hidden="true" />
+                    Recent Searches
+                  </span>
+                  {onClearSearchHistory && (
+                    <button
+                      type="button"
+                      onClick={onClearSearchHistory}
+                      className="text-[11px] text-slate-500 hover:text-slate-200 transition-colors"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {personalization.recentSearches.map((recentQ) => (
+                    <button
+                      key={recentQ}
+                      type="button"
+                      onClick={() => {
+                        setQuery(recentQ);
+                        setSelectedIndex(0);
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg border border-slate-700/80 bg-[#0b1229] text-xs text-slate-200 hover:border-[#00E5FF]/55 hover:text-[#00E5FF] transition-colors"
+                    >
+                      {recentQ}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Try asking in plain English
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {SEARCH_SUGGESTION_QUERIES.slice(0, 6).map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setQuery(suggestion);
+                      setSelectedIndex(0);
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-slate-800 bg-[#050816] text-xs text-slate-300 hover:border-[#00E5FF]/50 hover:text-slate-100 transition-colors"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Results List */}
-        <div className="max-h-[60vh] overflow-y-auto p-2 space-y-1">
-          {filtered.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-1">
-              <p className="text-sm font-medium text-slate-300">No matching feature or command</p>
-              <p className="text-xs text-slate-500">
-                Try phrases like &ldquo;make pdf smaller&rdquo;, &ldquo;remove personal information&rdquo;,
-                &ldquo;extract tables&rdquo;, or &ldquo;aadhaar&rdquo;.
+        <div
+          role="listbox"
+          aria-label="Search results"
+          className="max-h-[56vh] overflow-y-auto p-2 space-y-3"
+        >
+          {entries.length === 0 ? (
+            <div className="px-4 py-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-slate-200">
+                No tools match &ldquo;{query}&rdquo;
               </p>
+              <p className="text-xs text-slate-400">
+                Try a plain-English goal or format — search works 100% offline with typo tolerance.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                {SEARCH_SUGGESTION_QUERIES.slice(0, 5).map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setQuery(suggestion);
+                      setSelectedIndex(0);
+                    }}
+                    className="min-h-[34px] px-3 rounded-lg border border-slate-700 bg-[#050816] text-xs text-slate-200 hover:border-[#00E5FF]/55 hover:text-[#00E5FF] transition-colors"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
-            filtered.map((entry, idx) => {
-              const Icon = entry.icon;
-              const isSelected = idx === selectedIndex;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={entry.onSelect}
-                  className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors min-h-[48px] ${
-                    isSelected
-                      ? entry.destructive
-                        ? 'bg-rose-500/15 border border-rose-500/40 text-rose-100'
-                        : 'bg-[#00E5FF]/14 border border-[#00E5FF]/40 text-slate-50'
-                      : 'border border-transparent text-slate-200 hover:bg-slate-800/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                        entry.destructive
-                          ? 'border-rose-500/35 bg-rose-500/10 text-rose-400'
-                          : isSelected
-                            ? 'border-[#00E5FF]/40 bg-[#00E5FF]/15 text-[#00E5FF]'
-                            : 'border-slate-700/80 bg-[#050816] text-slate-400'
+            groupedSections.map((group) => (
+              <div key={group.section} className="space-y-1">
+                <div className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {group.section}
+                </div>
+                {group.items.map(({ entry, idx }) => {
+                  const isSelected = idx === selectedIndex;
+
+                  if (entry.kind === 'action') {
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onMouseEnter={() => setSelectedIndex(idx)}
+                        onClick={() => executeEntry(entry)}
+                        className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors min-h-[50px] ${
+                          isSelected
+                            ? 'bg-[#00E5FF]/14 border border-[#00E5FF]/45 text-slate-50'
+                            : 'border border-transparent text-slate-200 hover:bg-slate-800/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-[#050816] text-[#00E5FF]">
+                            {entry.icon === 'center' ? (
+                              <Compass className="w-4 h-4" aria-hidden="true" />
+                            ) : entry.icon === 'demo' ? (
+                              <FilePlus2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                            ) : (
+                              <Trash2 className="w-4 h-4 text-rose-400" aria-hidden="true" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium truncate">{entry.title}</p>
+                            <p className="text-xs text-slate-400 truncate">{entry.subtitle}</p>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+                      </button>
+                    );
+                  }
+
+                  const feat = entry.feature;
+                  const Icon = getFeatureIconComponent(feat.iconKey);
+                  const isFav = personalization.favorites.includes(feat.id);
+                  const isRecent = personalization.recentIds.includes(feat.id);
+                  const runnable = isFeatureRunnable(feat);
+
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => executeEntry(entry)}
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors min-h-[54px] ${
+                        isSelected
+                          ? 'bg-[#00E5FF]/14 border border-[#00E5FF]/45 text-slate-50'
+                          : 'border border-transparent text-slate-200 hover:bg-slate-800/50'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{entry.title}</p>
-                      <p className="text-xs text-slate-400 truncate">{entry.subtitle}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-slate-400">
-                      {entry.badge === 'Favorite' && (
-                        <Star className="w-3 h-3 text-amber-300 fill-amber-300" aria-hidden="true" />
-                      )}
-                      {entry.badge}
-                    </span>
-                    {isSelected && (
-                      <CornerDownLeft className="w-3.5 h-3.5 text-[#00E5FF]" aria-hidden="true" />
-                    )}
-                  </div>
-                </button>
-              );
-            })
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                            runnable
+                              ? 'border-slate-700/80 bg-[#050816] text-[#00E5FF]'
+                              : 'border-slate-800 bg-[#050816]/60 text-slate-500'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-medium truncate">{feat.name}</span>
+                            {isFav && (
+                              <Star
+                                className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {isRecent && !isFav && (
+                              <Clock className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-400 truncate">
+                            {FEATURE_CATEGORY_MAP.get(feat.categoryId)?.name ?? feat.categoryId} ·{' '}
+                            {feat.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-medium ${
+                            runnable ? 'text-emerald-400' : 'text-violet-300'
+                          }`}
+                        >
+                          {runnable ? 'Open' : 'Planned'}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ))
           )}
         </div>
 
         {/* Footer Hints */}
-        <div className="px-4 py-2.5 border-t border-slate-800/90 bg-[#050816]/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <Command className="w-3 h-3 text-[#00E5FF]" aria-hidden="true" />
-            <span>↑ ↓ navigate · Enter launch · Esc close</span>
-          </span>
-          <span className="font-mono tabular-nums text-slate-400">
-            100% Local · {TOOLS.length} Studio Tools · {FEATURE_CATEGORIES.length} Domains
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-slate-800 bg-[#050816]/85 text-[11px] text-slate-400">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-slate-700 bg-[#0b1229] px-1.5 py-0.5 font-mono text-[10px]">
+                ↑↓
+              </kbd>
+              Navigate
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-slate-700 bg-[#0b1229] px-1.5 py-0.5 font-mono text-[10px]">
+                Enter
+              </kbd>
+              Open
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-slate-400">
+            <Sparkles className="w-3 h-3 text-[#00E5FF]" aria-hidden="true" />
+            {liveCount} live tools · 100% offline search
           </span>
         </div>
       </div>

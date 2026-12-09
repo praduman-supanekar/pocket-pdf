@@ -175,7 +175,131 @@ export type ToolId =
   | 'reviewNotesMarginAdder'
   | 'multiPdfSearchIndexer'
   | 'merkleAuditPackager'
-  | 'docRulesTaggerEngine';
+  | 'docRulesTaggerEngine'
+  | 'vectorShapeCallout'
+  | 'imageOverlayStamper'
+  | 'darkModeInverter'
+  | 'pageBorderFrame'
+  | 'pageDuplicatorDivider'
+  | 'safePrintMarginShrinker'
+  | 'compactHandoutGrid'
+  | 'facingSpreadStitcher'
+  | 'htmlSnippetToPdf'
+  | 'pdfToStandaloneHtml'
+  | 'photoContactSheetPdf'
+  | 'pageSizeBloatAnalyzer'
+  | 'monochromeDitherArchiver'
+  | 'autoDeskewStraightener'
+  | 'permissionLockInspector'
+  | 'steganographyTextWatermark'
+  | 'signatureFieldPlacer'
+  | 'formFieldRenamerBulk'
+  | 'annotationSummaryExporter'
+  | 'annotationFlattenerBaker'
+  | 'structuralSchemaDiff'
+  | 'deepXmpCustomMetaEditor'
+  | 'pdfSyntaxHexInspector'
+  | 'pdfStandardsComplianceChecker'
+  | 'corruptPdfSalvageRebuilder'
+  | 'readingOrderTextAuditor'
+  | 'citationFootnoteExtractor'
+  | 'invoiceReceiptFieldExtractor'
+  | 'pageLabelNumberingStudio'
+  | 'viewerPreferencesStudio'
+  | 'batchWatermarkStamperZip'
+  | 'headerFooterCropStripper'
+  | 'vectorLineGridNotebook'
+  | 'pdfToPlainTextCleaner'
+  | 'keywordRegexRedactionAudit'
+  | 'colorSpaceChannelInspector'
+  | 'imageResolutionAuditLab'
+  | 'formCheckboxRadioMatrix'
+  | 'bookmarkOutlineAutoBuilder'
+  | 'qrContactEventPdfCard'
+  | 'pdfObjectSizeTreeMap'
+  | 'studyFlashcardsPdfBuilder'
+  | 'pdfMacroWorkflowRunner'
+  | 'batchPdfMergerCoverDivider'
+  | 'pdfPageGridThumbnailSheet'
+  | 'pdfPosterBannerBlueprint'
+  | 'legalRedlineClauseComparer'
+  | 'pdfDigitalEvidencePackager'
+  | 'businessProposalBriefBuilder'
+  | 'resumeStructuredPdfBuilder'
+  | 'meetingMinutesActionPdf'
+  | 'pdfTextWatermarkPatternLab'
+  | 'pdfMetadataBatchScrubberZip'
+  | 'pdfFontSubsetTextExtractor'
+  | 'pdfAccessibilityTagAuditFix'
+  | 'offlineQrBatchCsvSheet';
+
+export const V50_TOOL_IDS: ToolId[] = [
+  'vectorShapeCallout',
+  'imageOverlayStamper',
+  'darkModeInverter',
+  'pageBorderFrame',
+  'pageDuplicatorDivider',
+  'safePrintMarginShrinker',
+  'compactHandoutGrid',
+  'facingSpreadStitcher',
+  'htmlSnippetToPdf',
+  'pdfToStandaloneHtml',
+  'photoContactSheetPdf',
+  'pageSizeBloatAnalyzer',
+  'monochromeDitherArchiver',
+  'autoDeskewStraightener',
+];
+
+export const V51_TOOL_IDS: ToolId[] = [
+  'permissionLockInspector',
+  'steganographyTextWatermark',
+  'signatureFieldPlacer',
+  'formFieldRenamerBulk',
+  'annotationSummaryExporter',
+  'annotationFlattenerBaker',
+  'structuralSchemaDiff',
+  'deepXmpCustomMetaEditor',
+  'pdfSyntaxHexInspector',
+  'pdfStandardsComplianceChecker',
+  'corruptPdfSalvageRebuilder',
+  'readingOrderTextAuditor',
+  'citationFootnoteExtractor',
+  'invoiceReceiptFieldExtractor',
+];
+
+export const V52_TOOL_IDS: ToolId[] = [
+  'pageLabelNumberingStudio',
+  'viewerPreferencesStudio',
+  'batchWatermarkStamperZip',
+  'headerFooterCropStripper',
+  'vectorLineGridNotebook',
+  'pdfToPlainTextCleaner',
+  'keywordRegexRedactionAudit',
+  'colorSpaceChannelInspector',
+  'imageResolutionAuditLab',
+  'formCheckboxRadioMatrix',
+  'bookmarkOutlineAutoBuilder',
+  'qrContactEventPdfCard',
+  'pdfObjectSizeTreeMap',
+  'studyFlashcardsPdfBuilder',
+];
+
+export const V53_TOOL_IDS: ToolId[] = [
+  'pdfMacroWorkflowRunner',
+  'batchPdfMergerCoverDivider',
+  'pdfPageGridThumbnailSheet',
+  'pdfPosterBannerBlueprint',
+  'legalRedlineClauseComparer',
+  'pdfDigitalEvidencePackager',
+  'businessProposalBriefBuilder',
+  'resumeStructuredPdfBuilder',
+  'meetingMinutesActionPdf',
+  'pdfTextWatermarkPatternLab',
+  'pdfMetadataBatchScrubberZip',
+  'pdfFontSubsetTextExtractor',
+  'pdfAccessibilityTagAuditFix',
+  'offlineQrBatchCsvSheet',
+];
 
 export type ToolCategoryId = 'all' | 'pages' | 'edit' | 'convert' | 'privacy';
 
@@ -198,7 +322,7 @@ export interface ToolDefinition {
 }
 
 export const TOOL_CATEGORIES: ToolCategoryDef[] = [
-  { id: 'all', label: 'All (100)' },
+  { id: 'all', label: 'All (156)' },
   { id: 'pages', label: 'Pages' },
   { id: 'edit', label: 'Edit & Sign' },
   { id: 'convert', label: 'Convert' },
@@ -1370,5 +1494,688 @@ export const TOOLS: ToolDefinition[] = [
     selfManagedPanel: true,
     icon: ClipboardCheck,
   },
+  // Part 5 (v5.0) — 14 Lazy-Loaded Editing, Layout, Conversion, Compression & Scan Tools (114 Tools Milestone)
+  {
+    id: 'vectorShapeCallout',
+    name: 'Vector Shapes, Arrows & Callout Annotator',
+    pillLabel: 'Shapes & Callouts',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Draw crisp vector rectangles, circles, directional arrows, and labeled callout boxes directly onto any PDF page.',
+    keywords: ['shapes', 'arrow', 'rectangle', 'circle', 'callout', 'draw', 'box', 'vector', 'diagram'],
+    selfManagedPanel: true,
+    icon: PenTool,
+  },
+  {
+    id: 'imageOverlayStamper',
+    name: 'Image / Logo Overlay & Picture Stamper',
+    pillLabel: 'Logo / Image Stamp',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Stamp a PNG or JPEG company logo, seal, or photo onto any corner or custom coordinate across selected PDF pages.',
+    keywords: ['logo', 'image overlay', 'picture stamp', 'watermark logo', 'company seal', 'png', 'jpg', 'brand'],
+    selfManagedPanel: true,
+    icon: FileImage,
+  },
+  {
+    id: 'darkModeInverter',
+    name: 'OLED Dark-Mode Night PDF Inverter',
+    pillLabel: 'Dark-Mode PDF',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Invert bright white PDF pages into OLED Pitch Black, Obsidian Slate, or Warm Amber Night themes for glare-free reading.',
+    keywords: ['dark mode', 'night mode', 'invert', 'oled', 'black background', 'eye strain', 'amber'],
+    selfManagedPanel: true,
+    icon: Contrast,
+  },
+  {
+    id: 'pageBorderFrame',
+    name: 'Page Border & Decorative Frame Builder',
+    pillLabel: 'Page Borders',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Add crisp Classic Single, Double Formal, Dashed Technical, or Corner Accent vector frames around PDF pages.',
+    keywords: ['border', 'frame', 'decorative', 'certificate border', 'margin frame', 'double border'],
+    selfManagedPanel: true,
+    icon: Maximize2,
+  },
+  {
+    id: 'pageDuplicatorDivider',
+    name: 'Page Duplicator & Section Divider Inserter',
+    pillLabel: 'Duplicate / Divider',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Duplicate a specific page N times or insert clean typographic Section Divider cover pages before any chosen page.',
+    keywords: ['duplicate page', 'clone page', 'section divider', 'chapter cover', 'separator', 'insert divider'],
+    selfManagedPanel: true,
+    icon: FilePlus2,
+  },
+  {
+    id: 'safePrintMarginShrinker',
+    name: 'Scale-to-Fit Printable Margin Shrinker',
+    pillLabel: 'Safe Print Margin',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Uniformly shrink edge-to-edge PDF content into a centered safe-print zone so office printers never clip borders.',
+    keywords: ['safe margin', 'shrink to fit', 'print margin', 'unclipped', 'padding', 'scale down', 'printer'],
+    selfManagedPanel: true,
+    icon: Minimize2,
+  },
+  {
+    id: 'compactHandoutGrid',
+    name: '6-Up / 9-Up Compact Handout Grid Builder',
+    pillLabel: '6-Up / 9-Up Grid',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Impose 6 or 9 slide pages onto a single A4 Portrait or Landscape sheet with clean borders for compact study handouts.',
+    keywords: ['6-up', '9-up', 'handout', 'slides grid', 'multi-up', 'cheat sheet', 'study print', 'impose'],
+    selfManagedPanel: true,
+    icon: Grid3x3,
+  },
+  {
+    id: 'facingSpreadStitcher',
+    name: 'Facing Two-Page Spread Stitcher',
+    pillLabel: 'Facing Spreads',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Stitch consecutive single pages into side-by-side two-page spreads (with optional cover-page solo mode and gutter).',
+    keywords: ['facing pages', 'spread', 'two page spread', 'book spread', 'stitch pages', 'magazine'],
+    selfManagedPanel: true,
+    icon: Columns2,
+  },
+  {
+    id: 'htmlSnippetToPdf',
+    name: 'HTML / Rich Text Snippet → Styled Vector PDF',
+    pillLabel: 'HTML → PDF',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Convert offline HTML headings, paragraphs, lists, quotes, and code blocks into a cleanly formatted multi-page vector PDF.',
+    keywords: ['html to pdf', 'webpage to pdf', 'rich text', 'html snippet', 'convert html', 'document'],
+    selfManagedPanel: true,
+    icon: FileCode2,
+  },
+  {
+    id: 'pdfToStandaloneHtml',
+    name: 'PDF → Clean Standalone HTML Webpage Exporter',
+    pillLabel: 'PDF → HTML',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Export any PDF into a single self-contained, responsive HTML5 file with embedded Dark or Light CSS and navigation.',
+    keywords: ['pdf to html', 'webpage', 'export html', 'standalone html', 'responsive web', 'convert'],
+    selfManagedPanel: true,
+    icon: FileCode2,
+  },
+  {
+    id: 'photoContactSheetPdf',
+    name: 'Multi-Photo Album & Contact Sheet Grid PDF',
+    pillLabel: 'Photo Contact Sheet',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Arrange multiple PNG/JPEG photos into a 2×2, 2×3, or 3×3 contact sheet PDF with aspect-fit framing and filename captions.',
+    keywords: ['contact sheet', 'photo album', 'photo grid', 'gallery pdf', 'thumbnails', 'collage', 'images'],
+    selfManagedPanel: true,
+    icon: Images,
+  },
+  {
+    id: 'pageSizeBloatAnalyzer',
+    name: 'Page-by-Page Size & Content Stream Bloat Analyzer',
+    pillLabel: 'Page Bloat Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Profile raw content-stream bytes, embedded XObject images, and font references per page to pinpoint heavy bloat pages.',
+    keywords: ['page size', 'bloat', 'heavy pages', 'compression audit', 'byte breakdown', 'xobject', 'streams'],
+    selfManagedPanel: true,
+    icon: Gauge,
+  },
+  {
+    id: 'monochromeDitherArchiver',
+    name: 'Monochrome Halftone / Bayer Dithered Archival PDF',
+    pillLabel: 'Bayer 1-Bit Dither',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Apply ordered 4×4 Bayer dithering or crisp 1-bit monochrome halftone conversion for compact retro-print archival PDFs.',
+    keywords: ['dither', 'bayer', 'halftone', '1-bit', 'monochrome', 'fax', 'newspaper', 'compress scan'],
+    selfManagedPanel: true,
+    icon: Contrast,
+  },
+  {
+    id: 'autoDeskewStraightener',
+    name: 'Scanned Page Auto-Deskew Angle Detector & Straightener',
+    pillLabel: 'Auto-Deskew Scan',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Estimate crooked scan tilt (−8° to +8°) using horizontal projection-profile variance and straighten pages automatically.',
+    keywords: ['deskew', 'auto deskew', 'straighten', 'crooked scan', 'tilt', 'skew angle', 'scanner fix'],
+    selfManagedPanel: true,
+    icon: Scan,
+  },
+  // Part 6 (v5.1) — 14 Lazy-Loaded Security, Forms, Review, Forensics, Standards, Salvage, A11y & Domain Extraction Tools (128 Tools Milestone)
+  {
+    id: 'permissionLockInspector',
+    name: 'PDF Permissions, Encryption & Restriction Auditor',
+    pillLabel: 'Permissions Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Audit /Encrypt dictionary, /V & /R cipher versions, /P permission bitflags (Print, Copy, Modify, Annotate), and PDF version offline.',
+    keywords: ['permissions', 'encryption', 'aes', 'rc4', 'print lock', 'copy lock', 'password audit', 'restrictions'],
+    selfManagedPanel: true,
+    icon: Lock,
+  },
+  {
+    id: 'steganographyTextWatermark',
+    name: 'Invisible Forensic Fingerprint Embedder & Detector',
+    pillLabel: 'Forensic Stego ID',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Embed or extract a tamper-evident zero-visibility forensic recipient signature & SHA-256 fingerprint inside the PDF Catalog.',
+    keywords: ['steganography', 'invisible watermark', 'forensic fingerprint', 'hidden id', 'leak trace', 'verify'],
+    selfManagedPanel: true,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'signatureFieldPlacer',
+    name: 'Interactive Digital Signature Placeholder (/FT /Sig) Builder',
+    pillLabel: 'Signature Field /Sig',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Place standards-compliant ISO 32000 /FT /Sig signature placeholder boxes with signer role, reason, and location onto any page.',
+    keywords: ['signature field', 'sig placeholder', 'sign here', 'acroform sig', 'digital signature box', 'contract'],
+    selfManagedPanel: true,
+    icon: PenTool,
+  },
+  {
+    id: 'formFieldRenamerBulk',
+    name: 'AcroForm Field Inspector, Bulk Renamer & Tooltip Editor',
+    pillLabel: 'Bulk Form Renamer',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Inspect all AcroForm fields, bulk-apply naming prefixes, rename /T identifiers, edit /TU hover tooltips, and toggle Read-Only or Required flags.',
+    keywords: ['rename fields', 'acroform editor', 'tooltip', 'read only', 'required field', 'bulk prefix', 'forms'],
+    selfManagedPanel: true,
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'annotationSummaryExporter',
+    name: 'PDF Comments, Highlights & Review Notes Report Exporter',
+    pillLabel: 'Export Review Notes',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Extract all ISO /Annots highlights, sticky notes, comments, authors, and timestamps into Markdown, CSV, JSON, or a formatted Review Report PDF.',
+    keywords: ['annotations', 'comments export', 'review notes', 'highlights report', 'sticky notes', 'markdown', 'csv'],
+    selfManagedPanel: true,
+    icon: MessageSquareWarning,
+  },
+  {
+    id: 'annotationFlattenerBaker',
+    name: 'Annotation & Stamp Permanent Flattener / Baker',
+    pillLabel: 'Flatten Annotations',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Permanently bake interactive highlights, sticky notes, stamps, and ink markups into static page graphics so reviewers cannot alter them.',
+    keywords: ['flatten annotations', 'bake comments', 'lock markups', 'permanent highlights', 'strip annots'],
+    selfManagedPanel: true,
+    icon: Layers,
+  },
+  {
+    id: 'structuralSchemaDiff',
+    name: 'Two-PDF Structural & Metadata Diff Inspector',
+    pillLabel: 'Structural PDF Diff',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Compare two PDFs structurally across page counts, dimensions, rotations, metadata fields, AcroForm schemas, and /Outlines bookmarks.',
+    keywords: ['structural diff', 'compare pdf', 'metadata diff', 'page geometry diff', 'form diff', 'revision compare'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FileDiff,
+  },
+  {
+    id: 'deepXmpCustomMetaEditor',
+    name: 'Full PDF Info & Custom Key-Value Metadata Studio',
+    pillLabel: 'Custom Metadata Studio',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Edit standard /Info fields plus unlimited custom Document Properties (/Info key-value pairs) and inspect embedded XMP XML packets.',
+    keywords: ['xmp', 'custom metadata', 'document properties', 'author', 'keywords', 'producer', 'info dict'],
+    selfManagedPanel: true,
+    icon: FileJson,
+  },
+  {
+    id: 'pdfSyntaxHexInspector',
+    name: 'Raw PDF Header, Trailer, XRef & Stream Hex Inspector',
+    pillLabel: 'Syntax & Hex Lab',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Inspect raw %PDF header bytes, %%EOF trailer count, cross-reference offsets, indirect object counts, and a 256-byte ASCII + Hex viewer.',
+    keywords: ['hex viewer', 'pdf syntax', 'xref', 'trailer', 'raw bytes', 'developer', 'pdf header', 'objects'],
+    selfManagedPanel: true,
+    icon: Braces,
+  },
+  {
+    id: 'pdfStandardsComplianceChecker',
+    name: 'PDF/A, PDF/X & PDF/UA Multi-Standard Compliance Validator',
+    pillLabel: 'PDF/A·X·UA Validator',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Validate ISO 19005 (PDF/A), ISO 15930 (PDF/X Print), and ISO 14289 (PDF/UA Accessibility) compliance checks offline with weighted scores.',
+    keywords: ['pdf/a', 'pdf/x', 'pdf/ua', 'compliance', 'iso validator', 'preflight', 'archival', 'print standard'],
+    selfManagedPanel: true,
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'corruptPdfSalvageRebuilder',
+    name: 'Damaged / Malformed PDF Page Salvage & XRef Healer',
+    pillLabel: 'Corrupt PDF Salvage',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Strip prepended garbage bytes before %PDF-, ignore broken encryption headers, and salvage reachable pages into a fresh, healthy PDF.',
+    keywords: ['repair pdf', 'corrupt pdf', 'salvage pages', 'broken xref', 'fix damaged pdf', 'healer', 'recovery'],
+    selfManagedPanel: true,
+    icon: RefreshCw,
+  },
+  {
+    id: 'readingOrderTextAuditor',
+    name: 'Screen-Reader Reading Order & Alt-Text Structure Auditor',
+    pillLabel: 'Reading Order Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Trace exact screen-reader text-stream flow, detect multi-column jumps, check /StructTreeRoot & /Alt tags, and export a Flow Audit JSON.',
+    keywords: ['reading order', 'screen reader', 'alt text', 'wcag', 'accessibility audit', 'multi-column', 'structtree'],
+    selfManagedPanel: true,
+    icon: Accessibility,
+  },
+  {
+    id: 'citationFootnoteExtractor',
+    name: 'Academic DOI, arXiv, ISBN & Reference Citation Harvester',
+    pillLabel: 'DOI / BibTeX Harvester',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Harvest DOIs, arXiv IDs, ISBNs, numbered [1] references, and (Author, Year) citations from research papers and export BibTeX (.bib) or CSV.',
+    keywords: ['doi', 'arxiv', 'isbn', 'bibtex', 'citations', 'references', 'academic', 'research paper', 'footnote'],
+    selfManagedPanel: true,
+    icon: GraduationCap,
+  },
+  {
+    id: 'invoiceReceiptFieldExtractor',
+    name: 'Offline Invoice, GSTIN, Total & Line-Item Data Extractor',
+    pillLabel: 'Invoice & GST Extractor',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Extract Invoice IDs, Dates, Indian GSTINs, Subtotal/Tax/Grand Total amounts, and tabular line items into accounting-ready JSON or CSV.',
+    keywords: ['invoice extractor', 'gstin', 'receipt parser', 'tax invoice', 'accounting csv', 'total amount', 'billing'],
+    selfManagedPanel: true,
+    icon: Receipt,
+  },
+  // Part 7 (v5.2.0) — 14 Lazy-Loaded Page Labels, Viewer Prefs, Batch ZIP, Stationery, Text Reflow, Preflight, AcroForm, QR & Study Tools (142 Total)
+  {
+    id: 'pageLabelNumberingStudio',
+    name: 'Logical /PageLabels Roman & Prefix Numbering Studio',
+    pillLabel: 'PageLabels Studio',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Write native ISO 32000 /PageLabels ranges (Roman i, ii, iii front matter, Decimal 1, 2, 3 body, Alpha A-1 appendices) without altering page art.',
+    keywords: ['pagelabels', 'roman numerals', 'logical page numbers', 'front matter', 'appendix', 'numbering', 'iso 32000'],
+    selfManagedPanel: true,
+    icon: ListOrdered,
+  },
+  {
+    id: 'viewerPreferencesStudio',
+    name: 'PDF Viewer Preferences, Layout & Open-Mode Studio',
+    pillLabel: 'Viewer Preferences',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Configure /PageLayout (Single, Two-Page Book Spread), /PageMode (Outlines, Thumbnails, FullScreen), /DisplayDocTitle, and /Duplex print flags.',
+    keywords: ['viewer preferences', 'page layout', 'two page spread', 'open mode', 'thumbnails', 'outlines', 'duplex', 'print scaling'],
+    selfManagedPanel: true,
+    icon: Eye,
+  },
+  {
+    id: 'batchWatermarkStamperZip',
+    name: 'Multi-PDF Batch Watermark & Bates ZIP Stamper',
+    pillLabel: 'Batch Stamp ZIP',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Stamp diagonal watermarks and continuous or per-file Bates IDs across multiple PDFs in one pass and export an offline ZIP + SHA-256 manifest.',
+    keywords: ['batch watermark', 'batch bates', 'bulk stamp', 'zip archive', 'multi pdf', 'manifest', 'exhibit batch'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FolderArchive,
+  },
+  {
+    id: 'headerFooterCropStripper',
+    name: 'Running Header, Footer & Margin Artifact Stripper',
+    pillLabel: 'Header/Footer Strip',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Mask or trim repetitive running headers, footers, punch-hole margins, and watermark bands via opaque whiteout masks or clean CropBox trimming.',
+    keywords: ['strip header', 'remove footer', 'margin crop', 'whiteout header', 'running header', 'artifact', 'trim edges'],
+    selfManagedPanel: true,
+    icon: Crop,
+  },
+  {
+    id: 'vectorLineGridNotebook',
+    name: 'Vector Stationery, Dot-Grid, Isometric & Music Paper',
+    pillLabel: 'Vector Stationery',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Generate crisp printable vector Dot Grid, Graph Paper, Ruled College, Isometric 30° CAD, Music Staff, or Cornell Notes notebooks offline.',
+    keywords: ['dot grid', 'graph paper', 'isometric', 'music staff', 'cornell notes', 'lined paper', 'stationery', 'printable notebook'],
+    selfManagedPanel: true,
+    icon: Grid3x3,
+  },
+  {
+    id: 'pdfToPlainTextCleaner',
+    name: 'Smart PDF → De-Hyphenated Plain Text Reflower',
+    pillLabel: 'Clean TXT Reflow',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Extract PDF text locally, repair broken end-of-line hyphens, strip repeated headers/footers, and reflow hard-wrapped lines into clean paragraphs.',
+    keywords: ['plain text', 'txt', 'dehyphenate', 'reflow', 'clean text', 'paragraphs', 'strip headers', 'extract text'],
+    selfManagedPanel: true,
+    icon: FileText,
+  },
+  {
+    id: 'keywordRegexRedactionAudit',
+    name: 'Keyword & Pattern Highlight + Audit Report Builder',
+    pillLabel: 'Keyword Highlight',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Search custom keyword lists or regex patterns across every page, inspect exact line contexts, and burn ISO /Highlight annotations + CSV audit logs.',
+    keywords: ['keyword search', 'highlight keywords', 'regex audit', 'compliance scan', 'context report', 'highlight pdf', 'csv audit'],
+    selfManagedPanel: true,
+    icon: Regex,
+  },
+  {
+    id: 'colorSpaceChannelInspector',
+    name: 'PDF Color Space, Transparency & Vector/Raster Auditor',
+    pillLabel: 'Color Space Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Audit DeviceRGB, DeviceCMYK, DeviceGray, Spot /Separation, /ICCBased profiles, alpha /SMask transparency groups, and vector vs raster page mix.',
+    keywords: ['color space', 'cmyk', 'rgb', 'spot color', 'icc profile', 'transparency', 'smask', 'preflight', 'vector raster'],
+    selfManagedPanel: true,
+    icon: Contrast,
+  },
+  {
+    id: 'imageResolutionAuditLab',
+    name: 'Embedded Image Pixel & Print DPI Preflight Auditor',
+    pillLabel: 'Image DPI Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Inspect every embedded Image XObject for native pixel dimensions, compression filter (DCT/Flate/JPX), bit depth, and estimated print DPI.',
+    keywords: ['image dpi', 'resolution audit', 'low res images', 'print preflight', 'pixel dimensions', 'xobject', 'dctdecode'],
+    selfManagedPanel: true,
+    icon: ImageDown,
+  },
+  {
+    id: 'formCheckboxRadioMatrix',
+    name: 'Interactive Checklist, Survey & Sign-Off AcroForm Builder',
+    pillLabel: 'Checklist AcroForm',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Generate fillable ISO 32000 AcroForm audit checklists, onboarding sheets, or inspection matrices with interactive checkboxes, notes, and sign-off fields.',
+    keywords: ['checklist pdf', 'fillable checklist', 'survey form', 'acroform', 'checkboxes', 'sign-off', 'inspection form'],
+    selfManagedPanel: true,
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'bookmarkOutlineAutoBuilder',
+    name: 'Auto-Heading Detector & ISO /Outlines Bookmark Writer',
+    pillLabel: 'Auto-Bookmarks',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Analyze font-size hierarchy across every page to auto-detect chapter & section headings, refine the tree, and write native PDF /Outlines bookmarks.',
+    keywords: ['auto bookmarks', 'heading detector', 'outlines', 'table of contents', 'chapters', 'pdf navigation', 'outline builder'],
+    selfManagedPanel: true,
+    icon: Bookmark,
+  },
+  {
+    id: 'qrContactEventPdfCard',
+    name: 'iCal Event, Asset Tag & Quick-Action QR Label Sheet',
+    pillLabel: 'Event & Asset QR',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Build printable ISO/IEC 18004 vector QR cards or 3×5 peel-and-stick label sheets for Calendar Events (VEVENT), Asset Tags, Email, SMS, or Geo Pins.',
+    keywords: ['ical qr', 'event qr', 'asset tag', 'qr label sheet', 'mailto qr', 'sms qr', 'geo qr', 'inventory labels'],
+    selfManagedPanel: true,
+    icon: QrCode,
+  },
+  {
+    id: 'pdfObjectSizeTreeMap',
+    name: 'PDF Internal Object Graph & Stream Size TreeMap',
+    pillLabel: 'Object Size Map',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Profile every indirect object and stream in a PDF across Images, Fonts, Content Streams, Metadata/XMP, and Annotations to pinpoint bloat.',
+    keywords: ['object graph', 'treemap', 'stream size', 'pdf profiler', 'bloat inspector', 'indirect objects', 'developer'],
+    selfManagedPanel: true,
+    icon: BarChart3,
+  },
+  {
+    id: 'studyFlashcardsPdfBuilder',
+    name: 'Q&A Pair → Printable Duplex Study Flashcards PDF',
+    pillLabel: 'Study Flashcards',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Turn Term :: Definition study pairs into cut-ready 2×4 printable duplex flashcard sheets with mirrored right-to-left backs for double-sided printing.',
+    keywords: ['flashcards', 'study cards', 'duplex print', 'exam prep', 'qa cards', 'revision deck', 'printable cards'],
+    selfManagedPanel: true,
+    icon: BookOpen,
+  },
+  // Part 8 (v5.3.0) — Final 14 Offline Workflows, Redline, Evidence, Proposal, ATS Resume, MoM, Fonts, PDF/UA & Bulk QR Tools (156 Tools Milestone)
+  {
+    id: 'pdfMacroWorkflowRunner',
+    name: 'Multi-Step Custom Offline PDF Workflow Macro Chain Runner',
+    pillLabel: 'Macro Workflow',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Assemble and run reusable multi-step offline PDF pipelines (metadata scrub, watermark, Bates, rotate, shrink, border, repack) with per-step SHA-256 audit traces.',
+    keywords: ['macro', 'workflow', 'pipeline', 'automation', 'chain steps', 'batch steps', 'offline macro'],
+    selfManagedPanel: true,
+    icon: Layers,
+  },
+  {
+    id: 'batchPdfMergerCoverDivider',
+    name: 'Multi-PDF Merger with Styled Divider Covers & /Outlines Bookmarks',
+    pillLabel: 'Divider Binder Merge',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Combine multiple PDFs into a compiled binder with automatic vector section cover pages, source SHA-256 hashes, and clickable PDF /Outlines bookmarks.',
+    keywords: ['folder merge', 'divider covers', 'binder', 'bookmarks merge', 'outlines', 'section cover', 'multi pdf'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: Combine,
+  },
+  {
+    id: 'pdfPageGridThumbnailSheet',
+    name: 'Vector Page Thumbnail Index & Contact Sheet Builder',
+    pillLabel: 'Thumbnail Index',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Generate crisp printable A4 contact sheets showing 3×4 or 4×5 miniature vector page previews with page numbers and exact dimensions.',
+    keywords: ['thumbnail index', 'contact sheet', 'page grid', 'overview sheet', 'visual index', 'miniature pages'],
+    selfManagedPanel: true,
+    icon: LayoutGrid,
+  },
+  {
+    id: 'pdfPosterBannerBlueprint',
+    name: 'Custom Poster / Blueprint Wall Tiler with Glue Overlap & Cut Guides',
+    pillLabel: 'Wall Poster Tiler',
+    category: 'pages',
+    categoryLabel: 'Pages',
+    description:
+      'Enlarge and tile any PDF page across an N×M A4 or US Letter wall-poster grid with dashed glue-overlap margins and tile assembly tags.',
+    keywords: ['poster', 'blueprint', 'wall tiler', 'banner', 'tile pages', 'glue overlap', 'large format print'],
+    selfManagedPanel: true,
+    icon: Maximize2,
+  },
+  {
+    id: 'legalRedlineClauseComparer',
+    name: 'Contract Redline Diff & Amendment Report PDF',
+    pillLabel: 'Contract Redline',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Compare Draft v1 vs Revised v2 PDFs or contract text offline via deterministic LCS diffing and export a color-coded Legal Redline Amendment Report PDF.',
+    keywords: ['redline', 'contract diff', 'amendment', 'clause compare', 'legal diff', 'draft vs revised'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: FileDiff,
+  },
+  {
+    id: 'pdfDigitalEvidencePackager',
+    name: 'Forensic Evidence ZIP Bundle + Chain-of-Custody Affidavit PDF',
+    pillLabel: 'Evidence Packager',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Seal multiple PDF exhibits into a forensic ZIP with SHA-256 + SHA-512 hashes, JSON custody manifest, and a printable Chain-of-Custody Affidavit PDF.',
+    keywords: ['forensic', 'evidence zip', 'chain of custody', 'affidavit', 'sha256', 'sha512', 'legal audit'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: ShieldCheck,
+  },
+  {
+    id: 'businessProposalBriefBuilder',
+    name: 'Structured Business Proposal, SOW & Executive Brief PDF Builder',
+    pillLabel: 'Proposal & SOW',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Build clean client-ready Business Proposals and Statements of Work offline with executive summary, milestone fee tables, and dual signature lines.',
+    keywords: ['business proposal', 'sow', 'statement of work', 'executive brief', 'client quote', 'deliverables'],
+    selfManagedPanel: true,
+    icon: FilePlus2,
+  },
+  {
+    id: 'resumeStructuredPdfBuilder',
+    name: 'ATS-Optimized Single-Column Vector Resume / CV Builder',
+    pillLabel: 'ATS Resume Builder',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Create a crisp single-column selectable-text vector Resume / CV PDF engineered for 100% automated ATS parsing with zero table or image traps.',
+    keywords: ['ats resume', 'cv builder', 'resume pdf', 'job application', 'single column resume', 'career'],
+    selfManagedPanel: true,
+    icon: UserCheck,
+  },
+  {
+    id: 'meetingMinutesActionPdf',
+    name: 'Meeting Minutes (MoM) & Action-Item Tracker PDF Builder',
+    pillLabel: 'Meeting Minutes MoM',
+    category: 'convert',
+    categoryLabel: 'Convert',
+    description:
+      'Generate structured Meeting Minutes (MoM) PDFs with discussion notes, owner/due-date action tables, and interactive AcroForm completion checkboxes.',
+    keywords: ['meeting minutes', 'mom', 'action items', 'meeting notes', 'tracker pdf', 'acroform checkboxes'],
+    selfManagedPanel: true,
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'pdfTextWatermarkPatternLab',
+    name: 'Classification Ribbon, Banner & Corner Stamp Lab',
+    pillLabel: 'Classification Ribbon',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Stamp high-contrast Top/Bottom classification ribbons (Crimson, Amber, Cyan, Slate) and corner document control badges across selected PDF pages.',
+    keywords: ['classification', 'ribbon', 'banner', 'confidential header', 'restricted stamp', 'corner badge'],
+    selfManagedPanel: true,
+    icon: Stamp,
+  },
+  {
+    id: 'pdfMetadataBatchScrubberZip',
+    name: 'Multi-PDF Batch Privacy Metadata Scrubber & Clean ZIP Exporter',
+    pillLabel: 'Batch Scrub ZIP',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Strip Title, Author, Subject, Keywords, Creator, Producer, and XMP streams across multiple PDFs in one offline pass and export a clean ZIP + JSON audit.',
+    keywords: ['batch scrub', 'metadata cleaner zip', 'privacy batch', 'strip xmp', 'sanitize pdfs', 'remove author'],
+    multiFile: true,
+    selfManagedPanel: true,
+    icon: ShieldAlert,
+  },
+  {
+    id: 'pdfFontSubsetTextExtractor',
+    name: 'Embedded Font Inventory, Subsets & /ToUnicode CMap Inspector',
+    pillLabel: 'Font & CMap Audit',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Inspect low-level PDF /Type /Font dictionaries, 6-letter subset prefixes, encodings, embedded stream byte sizes, and /ToUnicode CMap copyability.',
+    keywords: ['font inventory', 'font subset', 'tounicode', 'cmap', 'embedded fonts', 'developer audit', 'encoding'],
+    selfManagedPanel: true,
+    icon: Type,
+  },
+  {
+    id: 'pdfAccessibilityTagAuditFix',
+    name: 'PDF/UA Accessibility Quick-Fixer (/Lang, /Title, /Tabs /S)',
+    pillLabel: 'PDF/UA Quick-Fix',
+    category: 'privacy',
+    categoryLabel: 'Privacy & ATS',
+    description:
+      'Remediate core PDF/UA accessibility catalog flags offline: /Lang BCP-47 tag, /Info /Title, /DisplayDocTitle, /MarkInfo /Marked true, and page /Tabs /S.',
+    keywords: ['pdf/ua', 'accessibility', 'screen reader', 'lang tag', 'displaydoctitle', 'tabs structure', 'wcag'],
+    selfManagedPanel: true,
+    icon: Accessibility,
+  },
+  {
+    id: 'offlineQrBatchCsvSheet',
+    name: 'Bulk CSV → Printable Multi-QR Inventory / Ticket Badge Sheet PDF',
+    pillLabel: 'Bulk CSV QR Sheet',
+    category: 'edit',
+    categoryLabel: 'Edit & Sign',
+    description:
+      'Convert CSV rows (Label, Subtitle, Payload) into printable 2×5 A4 sheets of deterministic offline ISO QR badges with dashed cut guides.',
+    keywords: ['bulk qr', 'csv to qr', 'inventory badges', 'ticket sheet', 'qr batch', 'asset stickers', 'offline qr'],
+    selfManagedPanel: true,
+    icon: QrCode,
+  },
 ];
+
 

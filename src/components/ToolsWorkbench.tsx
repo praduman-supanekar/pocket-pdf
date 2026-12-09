@@ -5,15 +5,29 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ChevronRight,
   Compass,
   FileImage,
   HelpCircle,
+  Home,
   Play,
+  Search,
+  SlidersHorizontal,
   Star,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { getFeatureById } from '../core/featureRegistry';
+import {
+  FEATURE_CATEGORY_MAP,
+  getFeatureById,
+  type FeatureRegistryItem,
+} from '../core/featureRegistry';
+import type { PersonalizationState } from '../core/personalization';
+import {
+  getDomainGroupForCategory,
+  getRelatedFeatures,
+  type DomainSuperGroupId,
+} from '../core/uxArchitecture';
 import {
   addBatesNumbering,
   addHeadersAndFooters,
@@ -54,7 +68,9 @@ import { createPrivacyReceipt, formatBytes, type PrivacyReceipt } from '../core/
 import type { LoadedPdfFile, SessionReceiptEntry, ToastTone } from '../types/session';
 import { createDemoPngInputs, triggerPdfDownload } from '../utils/download';
 import { ActiveFileDeck } from './ActiveFileDeck';
+import { getFeatureIconComponent } from './featureIcons';
 import { HeroDropzone } from './HeroDropzone';
+import { HomeDashboard } from './HomeDashboard';
 import { PrivacyReceiptPanel } from './PrivacyReceiptPanel';
 import { SplitSizeResults } from './SplitSizeResults';
 import { ToolsV2Panels } from './ToolsV2Panels';
@@ -72,6 +88,10 @@ import { ToolsV43Panels, V43_TOOL_IDS } from './ToolsV43Panels';
 import {
   TOOLS,
   TOOL_CATEGORIES,
+  V50_TOOL_IDS,
+  V51_TOOL_IDS,
+  V52_TOOL_IDS,
+  V53_TOOL_IDS,
   type ToolCategoryId,
   type ToolId,
 } from './toolRegistry';
@@ -80,11 +100,18 @@ import { ConfirmDialog } from './ui/ConfirmDialog';
 import { GlassCard } from './ui/GlassCard';
 import { StatusBadge } from './ui/StatusBadge';
 
+const ToolsV50Panels = React.lazy(() => import('./ToolsV50Panels'));
+const ToolsV51Panels = React.lazy(() => import('./ToolsV51Panels'));
+const ToolsV52Panels = React.lazy(() => import('./ToolsV52Panels'));
+const ToolsV53Panels = React.lazy(() => import('./ToolsV53Panels'));
+
 export { TOOLS, type ToolId } from './toolRegistry';
 
 interface ToolsWorkbenchProps {
   files: LoadedPdfFile[];
-  toolFilter: string;
+  studioMode: 'home' | 'tool';
+  onSetStudioMode: (mode: 'home' | 'tool') => void;
+  personalization: PersonalizationState;
   requestedToolId?: ToolId | null;
   onClearRequestedTool?: () => void;
   loadingDemo: boolean;
@@ -98,6 +125,10 @@ interface ToolsWorkbenchProps {
   onRecordReceipt: (entry: SessionReceiptEntry) => void;
   onNotify: (tone: ToastTone, title: string, detail?: string) => void;
   onOpenFeatureCenter?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenPipeline?: () => void;
+  onBrowseDomainGroup?: (groupId: DomainSuperGroupId) => void;
+  onLaunchFeature?: (item: FeatureRegistryItem) => void;
   onRecordFeatureUsage?: (featureId: string, label: string) => void;
   favoriteIds?: string[];
   onToggleFavorite?: (featureId: string) => void;
@@ -131,7 +162,9 @@ const METADATA_LABELS: Array<{ key: keyof PdfMetadata; label: string }> = [
 
 export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   files,
-  toolFilter,
+  studioMode,
+  onSetStudioMode,
+  personalization,
   requestedToolId,
   onClearRequestedTool,
   loadingDemo,
@@ -145,12 +178,18 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   onRecordReceipt,
   onNotify,
   onOpenFeatureCenter,
+  onOpenCommandPalette,
+  onOpenPipeline,
+  onBrowseDomainGroup,
+  onLaunchFeature,
   onRecordFeatureUsage,
   favoriteIds = [],
   onToggleFavorite,
 }) => {
   const [activeCategory, setActiveCategory] = useState<ToolCategoryId>('all');
-  const [activeToolId, setActiveToolId] = useState<ToolId>('watermark');
+  const [activeToolId, setActiveToolId] = useState<ToolId>('merge');
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherQuery, setSwitcherQuery] = useState('');
   const [showHelpInfo, setShowHelpInfo] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -221,8 +260,7 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
   const totalPages = primaryFile?.inspection.pageCount ?? 0;
 
   const filteredTools = useMemo(() => {
-    const q = toolFilter.trim().toLowerCase();
-    // Instant top search always searches across all 33 tools regardless of active category pill
+    const q = switcherQuery.trim().toLowerCase();
     if (q) {
       return TOOLS.filter(
         (t) =>
@@ -235,28 +273,20 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     }
     if (activeCategory === 'all') return TOOLS;
     return TOOLS.filter((t) => t.category === activeCategory);
-  }, [toolFilter, activeCategory]);
+  }, [switcherQuery, activeCategory]);
 
-  // Honor Command Palette / Android Shortcut / Encrypted PDF jump requests
+  // Honor Command Palette / Android Shortcut / Feature Center / Encrypted PDF jump requests
   useEffect(() => {
     if (!requestedToolId) return;
     setActiveCategory('all');
     setActiveToolId(requestedToolId);
+    onSetStudioMode('tool');
+    setSwitcherOpen(false);
     setError(null);
     setOutput(null);
     setSplitSizeOutput(null);
     onClearRequestedTool?.();
-  }, [requestedToolId, onClearRequestedTool]);
-
-  // If user searches or changes category and current tool is filtered out, select first match
-  useEffect(() => {
-    if (filteredTools.length > 0 && !filteredTools.some((t) => t.id === activeToolId)) {
-      setActiveToolId(filteredTools[0].id);
-      setError(null);
-      setOutput(null);
-      setSplitSizeOutput(null);
-    }
-  }, [filteredTools, activeToolId]);
+  }, [requestedToolId, onClearRequestedTool, onSetStudioMode]);
 
   useEffect(() => {
     if ((output || splitSizeOutput) && receiptRef.current) {
@@ -323,8 +353,25 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     [activeToolId]
   );
 
+  const activeDomainGroup = useMemo(() => {
+    if (!activeFeatureMeta) return undefined;
+    return getDomainGroupForCategory(activeFeatureMeta.categoryId);
+  }, [activeFeatureMeta]);
+
+  const activeCategoryMeta = useMemo(() => {
+    if (!activeFeatureMeta) return undefined;
+    return FEATURE_CATEGORY_MAP.get(activeFeatureMeta.categoryId);
+  }, [activeFeatureMeta]);
+
+  const relatedTools = useMemo(
+    () => getRelatedFeatures(activeToolId, 4),
+    [activeToolId]
+  );
+
   const handleSelectTool = (toolId: ToolId) => {
     setActiveToolId(toolId);
+    onSetStudioMode('tool');
+    setSwitcherOpen(false);
     setShowHelpInfo(false);
     setError(null);
     setOutput(null);
@@ -859,11 +906,222 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
     activeToolId !== 'bilingualGlossaryTool' &&
     activeToolId !== 'multiPdfSearchIndexer' &&
     activeToolId !== 'merkleAuditPackager' &&
-    activeToolId !== 'docRulesTaggerEngine';
+    activeToolId !== 'docRulesTaggerEngine' &&
+    activeToolId !== 'htmlSnippetToPdf' &&
+    activeToolId !== 'photoContactSheetPdf' &&
+    activeToolId !== 'formFieldRenamerBulk' &&
+    activeToolId !== 'structuralSchemaDiff' &&
+    activeToolId !== 'corruptPdfSalvageRebuilder' &&
+    activeToolId !== 'citationFootnoteExtractor' &&
+    activeToolId !== 'invoiceReceiptFieldExtractor' &&
+    activeToolId !== 'pageLabelNumberingStudio' &&
+    activeToolId !== 'batchWatermarkStamperZip' &&
+    activeToolId !== 'vectorLineGridNotebook' &&
+    activeToolId !== 'keywordRegexRedactionAudit' &&
+    activeToolId !== 'formCheckboxRadioMatrix' &&
+    activeToolId !== 'qrContactEventPdfCard' &&
+    activeToolId !== 'studyFlashcardsPdfBuilder' &&
+    activeToolId !== 'pdfMacroWorkflowRunner' &&
+    activeToolId !== 'batchPdfMergerCoverDivider' &&
+    activeToolId !== 'pdfPageGridThumbnailSheet' &&
+    activeToolId !== 'legalRedlineClauseComparer' &&
+    activeToolId !== 'pdfDigitalEvidencePackager' &&
+    activeToolId !== 'businessProposalBriefBuilder' &&
+    activeToolId !== 'resumeStructuredPdfBuilder' &&
+    activeToolId !== 'meetingMinutesActionPdf' &&
+    activeToolId !== 'pdfMetadataBatchScrubberZip' &&
+    activeToolId !== 'offlineQrBatchCsvSheet';
+
+  if (studioMode === 'home') {
+    return (
+      <HomeDashboard
+        files={files}
+        loadingDemo={loadingDemo}
+        personalization={personalization}
+        onAddFiles={onAddFiles}
+        onLoadDemo={onLoadDemo}
+        onRemoveFile={onRemoveFile}
+        onMoveFile={onMoveFile}
+        onRequestClearSession={onRequestClearSession}
+        onOpenCommandPalette={() => onOpenCommandPalette?.()}
+        onLaunchFeature={(item) => {
+          if (onLaunchFeature) {
+            onLaunchFeature(item);
+          } else if (item.launchTarget.kind === 'tool') {
+            handleSelectTool(item.launchTarget.toolId);
+          }
+        }}
+        onBrowseDomainGroup={(groupId) => {
+          if (onBrowseDomainGroup) onBrowseDomainGroup(groupId);
+          else onOpenFeatureCenter?.();
+        }}
+        onOpenFeatureCenter={() => onOpenFeatureCenter?.()}
+        onOpenPipeline={() => onOpenPipeline?.()}
+        onToggleFavorite={(featureId) => onToggleFavorite?.(featureId)}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-6 min-w-0">
-      {/* Hero Dropzone when no file is loaded */}
+    <div className="space-y-5 min-w-0">
+      {/* Focused Workspace Breadcrumb & Quick Tool Switcher Bar */}
+      <nav
+        aria-label="Tool workspace breadcrumb"
+        className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800/80"
+      >
+        <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 min-w-0">
+          <li>
+            <button
+              type="button"
+              onClick={() => onSetStudioMode('home')}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2 rounded-lg text-slate-300 hover:text-[#00E5FF] hover:bg-slate-800/60 transition-colors font-medium"
+            >
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Home</span>
+            </button>
+          </li>
+          {activeDomainGroup && (
+            <>
+              <li aria-hidden="true">
+                <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onBrowseDomainGroup?.(activeDomainGroup.id)}
+                  className="min-h-[36px] px-1.5 rounded-lg hover:text-[#00E5FF] transition-colors truncate max-w-[160px]"
+                >
+                  {activeDomainGroup.shortName}
+                </button>
+              </li>
+            </>
+          )}
+          {activeCategoryMeta && (
+            <>
+              <li aria-hidden="true" className="hidden sm:inline">
+                <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+              </li>
+              <li className="hidden sm:inline text-slate-400 truncate max-w-[180px]">
+                {activeCategoryMeta.name}
+              </li>
+            </>
+          )}
+          <li aria-hidden="true">
+            <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+          </li>
+          <li aria-current="page" className="font-semibold text-slate-100 truncate max-w-[220px]">
+            {activeTool.name}
+          </li>
+        </ol>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen((prev) => !prev)}
+            aria-expanded={switcherOpen}
+            className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+              switcherOpen
+                ? 'border-[#00E5FF]/55 bg-[#00E5FF]/12 text-[#00E5FF]'
+                : 'border-slate-700/85 bg-[#0b1229]/85 text-slate-200 hover:border-[#00E5FF]/50'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Switch Tool</span>
+          </button>
+          {onOpenFeatureCenter && (
+            <button
+              type="button"
+              onClick={onOpenFeatureCenter}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl border border-slate-700/85 bg-[#050816]/85 text-xs font-medium text-slate-300 hover:border-[#00E5FF]/50 hover:text-[#00E5FF] transition-colors whitespace-nowrap"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#00E5FF]" aria-hidden="true" />
+              <span className="hidden sm:inline">Feature Center</span>
+              <span className="sm:hidden">All Tools</span>
+            </button>
+          )}
+        </div>
+      </nav>
+
+      {/* Collapsible Compact Tool Switcher (Progressive Disclosure — replaces 156-chip wall) */}
+      {switcherOpen && (
+        <GlassCard role="region" aria-label="Quick Tool Switcher" padding="sm" className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="relative flex-1 max-w-md">
+              <Search
+                className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={switcherQuery}
+                onChange={(e) => setSwitcherQuery(e.target.value)}
+                placeholder={`Filter all ${TOOLS.length} Studio tools...`}
+                aria-label="Filter studio tools"
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-700 bg-[#050816] text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#00E5FF] focus:outline-none"
+              />
+            </div>
+
+            {!switcherQuery.trim() && (
+              <div role="group" aria-label="Tool category filter" className="flex flex-wrap gap-1.5">
+                {TOOL_CATEGORIES.map((cat) => {
+                  const selected = activeCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setActiveCategory(cat.id)}
+                      className={`min-h-[36px] px-3 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                        selected
+                          ? 'border-[#00E5FF] bg-[#00E5FF] text-[#050816] font-semibold'
+                          : 'border-slate-700/80 bg-[#050816] text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {filteredTools.length === 0 ? (
+            <p className="text-xs text-slate-400 py-2">
+              No tools match &ldquo;{switcherQuery}&rdquo;. Try Merge, Compress, Redact, or Sign.
+            </p>
+          ) : (
+            <div
+              role="tablist"
+              aria-label="PDF tools"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1"
+            >
+              {filteredTools.map((tool) => {
+                const Icon = tool.icon;
+                const isActive = tool.id === activeToolId;
+                return (
+                  <button
+                    key={tool.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={isActive}
+                    onClick={() => handleSelectTool(tool.id)}
+                    className={`flex items-center gap-2.5 min-h-[42px] px-3 rounded-xl text-xs font-medium border transition-colors text-left min-w-0 ${
+                      isActive
+                        ? 'border-[#00E5FF]/60 bg-[#00E5FF]/15 text-[#00E5FF]'
+                        : 'border-slate-800 bg-[#050816]/85 text-slate-300 hover:border-slate-700 hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{tool.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </GlassCard>
+      )}
+
+      {/* Contextual Dropzone when no file is loaded for file-requiring tools */}
       {showHeroEmpty ? (
         <HeroDropzone
           loadingDemo={loadingDemo}
@@ -872,91 +1130,6 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
           onJumpToImages={() => handleSelectTool('imagesToPdf')}
         />
       ) : null}
-
-      {/* Category Filter Pills + Quick-Switch Pills for All 22 Tools */}
-      <section aria-label="PDF Tool Selector" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold text-slate-400">
-            {toolFilter.trim()
-              ? `Matching Tools (${filteredTools.length} of ${TOOLS.length})`
-              : `Offline PDF Studio (${filteredTools.length} of ${TOOLS.length} tools)`}
-          </h2>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-500 font-mono tabular-nums">
-              {activeTool.categoryLabel}
-            </span>
-            {onOpenFeatureCenter && (
-              <button
-                type="button"
-                onClick={onOpenFeatureCenter}
-                className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 rounded-lg border border-[#00E5FF]/35 bg-[#00E5FF]/10 text-xs font-semibold text-[#00E5FF] hover:bg-[#00E5FF]/18 transition-colors whitespace-nowrap"
-              >
-                <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Feature Center</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* 4 Clean Category Filter Pills */}
-        {!toolFilter.trim() && (
-          <div
-            role="group"
-            aria-label="Tool categories"
-            className="flex flex-wrap gap-2"
-          >
-            {TOOL_CATEGORIES.map((cat) => {
-              const selected = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
-                    selected
-                      ? 'border-[#00E5FF] bg-[#00E5FF] text-[#050816]'
-                      : 'border-slate-700/90 bg-[#050816]/85 text-slate-300 hover:border-slate-600 hover:text-slate-100'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {filteredTools.length === 0 ? (
-          <GlassCard padding="sm" className="text-sm text-slate-400">
-            No tools match &ldquo;{toolFilter}&rdquo;. Try Merge, Bates, Visual Sign, AcroForm,
-            N-Up, Split by Size, or Scrub.
-          </GlassCard>
-        ) : (
-          <div role="tablist" aria-label="PDF tools" className="flex flex-wrap gap-2">
-            {filteredTools.map((tool) => {
-              const Icon = tool.icon;
-              const isActive = tool.id === activeToolId;
-              return (
-                <button
-                  key={tool.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={isActive}
-                  onClick={() => handleSelectTool(tool.id)}
-                  className={`inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-colors whitespace-nowrap ${
-                    isActive
-                      ? 'border-[#00E5FF]/60 bg-[#00E5FF]/15 text-[#00E5FF] shadow-[0_0_20px_-8px_rgba(0,229,255,0.55)]'
-                      : 'border-slate-800 bg-[#0b1229]/75 text-slate-300 hover:border-slate-700 hover:text-slate-100'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{tool.pillLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
       {/* Active Workspace (Shown when a file is loaded OR in Images -> PDF mode) */}
       {!showHeroEmpty && (
@@ -1832,6 +2005,90 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
               />
             )}
 
+            {/* V5.0 Part 5 — 14 Lazy-Loaded Editing, Layout, Conversion, Compression & Scan Tools */}
+            {activeTool.selfManagedPanel && V50_TOOL_IDS.includes(activeToolId) && (
+              <React.Suspense
+                fallback={
+                  <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4 text-xs text-slate-400">
+                    Loading offline tool module...
+                  </div>
+                }
+              >
+                <ToolsV50Panels
+                  activeToolId={activeToolId}
+                  files={files}
+                  primaryFile={primaryFile}
+                  onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                  onChainOutput={onChainOutput}
+                  onRecordReceipt={onRecordReceipt}
+                  onNotify={onNotify}
+                />
+              </React.Suspense>
+            )}
+
+            {/* V5.1 Part 6 — 14 Lazy-Loaded Security, Forms, Review, Forensics, Standards, Salvage, A11y & Domain Extraction Tools */}
+            {activeTool.selfManagedPanel && V51_TOOL_IDS.includes(activeToolId) && (
+              <React.Suspense
+                fallback={
+                  <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4 text-xs text-slate-400">
+                    Loading offline tool module...
+                  </div>
+                }
+              >
+                <ToolsV51Panels
+                  activeToolId={activeToolId}
+                  files={files}
+                  primaryFile={primaryFile}
+                  onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                  onChainOutput={onChainOutput}
+                  onRecordReceipt={onRecordReceipt}
+                  onNotify={onNotify}
+                />
+              </React.Suspense>
+            )}
+
+            {/* V5.2 Part 7 — 14 Lazy-Loaded PageLabels, Viewer Prefs, Batch ZIP, Stationery, Reflow, Preflight, Checklist, Bookmarks, QR & Flashcards Tools */}
+            {activeTool.selfManagedPanel && V52_TOOL_IDS.includes(activeToolId) && (
+              <React.Suspense
+                fallback={
+                  <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4 text-xs text-slate-400">
+                    Loading offline tool module...
+                  </div>
+                }
+              >
+                <ToolsV52Panels
+                  activeToolId={activeToolId}
+                  files={files}
+                  primaryFile={primaryFile}
+                  onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                  onChainOutput={onChainOutput}
+                  onRecordReceipt={onRecordReceipt}
+                  onNotify={onNotify}
+                />
+              </React.Suspense>
+            )}
+
+            {/* V5.3 Part 8 — Final 14 Lazy-Loaded Workflows, Redline, Evidence, Proposal, ATS Resume, MoM, Fonts, PDF/UA & Bulk QR Tools */}
+            {activeTool.selfManagedPanel && V53_TOOL_IDS.includes(activeToolId) && (
+              <React.Suspense
+                fallback={
+                  <div className="rounded-xl border border-slate-800 bg-[#050816]/80 p-4 text-xs text-slate-400">
+                    Loading offline tool module...
+                  </div>
+                }
+              >
+                <ToolsV53Panels
+                  activeToolId={activeToolId}
+                  files={files}
+                  primaryFile={primaryFile}
+                  onLoadCustomDemoPdfs={onLoadCustomDemoPdfs}
+                  onChainOutput={onChainOutput}
+                  onRecordReceipt={onRecordReceipt}
+                  onNotify={onNotify}
+                />
+              </React.Suspense>
+            )}
+
             {!activeTool.selfManagedPanel && error && (
               <div
                 role="alert"
@@ -1983,6 +2240,44 @@ export const ToolsWorkbench: React.FC<ToolsWorkbenchProps> = ({
             </div>
           )}
         </GlassCard>
+      )}
+
+      {/* Related Next-Step Tools Strip (Deterministic from Registry) */}
+      {relatedTools.length > 0 && (
+        <section aria-label="Related Tools" className="space-y-3 pt-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-200">Related Tools</h2>
+            <span className="text-xs text-slate-500">Suggested next steps</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {relatedTools.map((rel) => {
+              const RelIcon = getFeatureIconComponent(rel.iconKey);
+              return (
+                <button
+                  key={rel.id}
+                  type="button"
+                  onClick={() => {
+                    if (onLaunchFeature) onLaunchFeature(rel);
+                    else if (rel.launchTarget.kind === 'tool') handleSelectTool(rel.launchTarget.toolId);
+                  }}
+                  className="group rounded-xl border border-slate-800/85 bg-[#0b1229]/75 hover:border-[#00E5FF]/50 p-3.5 text-left transition-colors flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-[#050816] text-[#00E5FF] shrink-0">
+                      <RelIcon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-semibold text-slate-100 group-hover:text-[#00E5FF] truncate transition-colors">
+                      {rel.name}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                    {rel.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Confirmation before deleting pages */}

@@ -34,6 +34,12 @@ import {
   type FeatureRegistryItem,
 } from '../core/featureRegistry';
 import type { PersonalizationState } from '../core/personalization';
+import {
+  DOMAIN_SUPER_GROUPS,
+  getDomainGroupForCategory,
+  getRelatedFeatures,
+  type DomainSuperGroupId,
+} from '../core/uxArchitecture';
 import { CategorySidebarPanel } from './CategorySidebarPanel';
 import { FeatureCard } from './FeatureCard';
 import { getFeatureIconComponent } from './featureIcons';
@@ -43,6 +49,8 @@ interface FeatureCenterViewProps {
   personalization: PersonalizationState;
   requestedCategoryId?: FeatureCategoryId | null;
   onClearRequestedCategory?: () => void;
+  requestedDomainGroupId?: DomainSuperGroupId | null;
+  onClearRequestedDomainGroup?: () => void;
   onToggleFavorite: (id: string) => void;
   onTogglePinned: (id: string) => void;
   onCreateCollection: (name: string) => void;
@@ -80,6 +88,8 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
   personalization,
   requestedCategoryId,
   onClearRequestedCategory,
+  requestedDomainGroupId,
+  onClearRequestedDomainGroup,
   onToggleFavorite,
   onTogglePinned,
   onCreateCollection,
@@ -90,17 +100,31 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<DiscoveryFilterStatus>('all');
+  const [selectedDomainGroup, setSelectedDomainGroup] = useState<DomainSuperGroupId | 'all'>('all');
   const [selectedCategory, setSelectedCategory] = useState<FeatureCategoryId | 'all'>('all');
 
   useEffect(() => {
     if (requestedCategoryId) {
       setSelectedCategory(requestedCategoryId);
+      const grp = getDomainGroupForCategory(requestedCategoryId);
+      setSelectedDomainGroup(grp ? grp.id : 'all');
       setStatusFilter('all');
       setSearchQuery('');
       setPage(1);
       onClearRequestedCategory?.();
     }
   }, [onClearRequestedCategory, requestedCategoryId]);
+
+  useEffect(() => {
+    if (requestedDomainGroupId) {
+      setSelectedDomainGroup(requestedDomainGroupId);
+      setSelectedCategory('all');
+      setStatusFilter('all');
+      setSearchQuery('');
+      setPage(1);
+      onClearRequestedDomainGroup?.();
+    }
+  }, [onClearRequestedDomainGroup, requestedDomainGroupId]);
   const [inputFormat, setInputFormat] = useState('all');
   const [outputFormat, setOutputFormat] = useState('all');
   const [sortBy, setSortBy] = useState<DiscoverySortBy>('popular');
@@ -133,9 +157,19 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
   const effectiveSort: DiscoverySortBy =
     searchQuery.trim() && sortBy === 'popular' ? 'relevance' : sortBy;
 
+  const domainFilteredRegistry = useMemo(() => {
+    if (selectedDomainGroup === 'all' || selectedCategory !== 'all') {
+      return FEATURE_REGISTRY;
+    }
+    const group = DOMAIN_SUPER_GROUPS.find((g) => g.id === selectedDomainGroup);
+    if (!group) return FEATURE_REGISTRY;
+    const allowed = new Set(group.categoryIds);
+    return FEATURE_REGISTRY.filter((item) => allowed.has(item.categoryId));
+  }, [selectedDomainGroup, selectedCategory]);
+
   const queryResults = useMemo(
     () =>
-      queryFeatures(FEATURE_REGISTRY, {
+      queryFeatures(domainFilteredRegistry, {
         query: searchQuery,
         statusFilter,
         categoryId: selectedCategory,
@@ -148,6 +182,7 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
         collectionFeatureIds: collectionFeatureSet,
       }),
     [
+      domainFilteredRegistry,
       searchQuery,
       statusFilter,
       selectedCategory,
@@ -159,6 +194,11 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
       personalization.usageCounts,
       collectionFeatureSet,
     ]
+  );
+
+  const detailRelatedTools = useMemo(
+    () => (detailItem ? getRelatedFeatures(detailItem.id, 3) : []),
+    [detailItem]
   );
 
   const totalPages = Math.max(1, Math.ceil(queryResults.length / PAGE_SIZE));
@@ -215,6 +255,7 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
   const handleResetFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
+    setSelectedDomainGroup('all');
     setSelectedCategory('all');
     setInputFormat('all');
     setOutputFormat('all');
@@ -523,14 +564,16 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
               aria-expanded={mobileCatsOpen}
               className="w-full min-h-[44px] flex items-center justify-between gap-2 px-4 rounded-xl border border-slate-800 bg-[#0b1229] text-sm font-semibold text-slate-100"
             >
-              <span>
-                Browse Categories ({FEATURE_CATEGORIES.length})
+              <span className="truncate">
+                Browse 8 Domains ({FEATURE_CATEGORIES.length} Categories)
                 {selectedCategory !== 'all'
                   ? ` · ${FEATURE_CATEGORY_MAP.get(selectedCategory)?.name}`
+                  : selectedDomainGroup !== 'all'
+                  ? ` · ${DOMAIN_SUPER_GROUPS.find((g) => g.id === selectedDomainGroup)?.shortName ?? ''}`
                   : ''}
               </span>
               <ChevronRight
-                className={`w-4 h-4 transition-transform ${mobileCatsOpen ? 'rotate-90' : ''}`}
+                className={`w-4 h-4 shrink-0 transition-transform ${mobileCatsOpen ? 'rotate-90' : ''}`}
                 aria-hidden="true"
               />
             </button>
@@ -538,6 +581,12 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
 
           <div className={`${mobileCatsOpen ? 'block' : 'hidden'} lg:block lg:sticky lg:top-20`}>
             <CategorySidebarPanel
+              selectedDomainGroup={selectedDomainGroup}
+              onSelectDomainGroup={(groupId) => {
+                setSelectedDomainGroup(groupId);
+                setPage(1);
+                if (groupId === 'all') setMobileCatsOpen(false);
+              }}
               selectedCategory={selectedCategory}
               onSelectCategory={(cat) => {
                 setSelectedCategory(cat);
@@ -652,11 +701,14 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
                 Showing {pagedResults.length} of {queryResults.length} matching features
                 {selectedCategory !== 'all'
                   ? ` in ${FEATURE_CATEGORY_MAP.get(selectedCategory)?.name}`
+                  : selectedDomainGroup !== 'all'
+                  ? ` in ${DOMAIN_SUPER_GROUPS.find((g) => g.id === selectedDomainGroup)?.name ?? ''}`
                   : ''}
               </span>
 
               {(searchQuery ||
                 statusFilter !== 'all' ||
+                selectedDomainGroup !== 'all' ||
                 selectedCategory !== 'all' ||
                 inputFormat !== 'all' ||
                 outputFormat !== 'all' ||
@@ -832,6 +884,29 @@ export const FeatureCenterView: React.FC<FeatureCenterViewProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Related Tools inside Detail Modal */}
+            {detailRelatedTools.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-semibold text-slate-300">Related Tools</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {detailRelatedTools.map((rel) => {
+                    const RelIcon = getFeatureIconComponent(rel.iconKey);
+                    return (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        onClick={() => setDetailItem(rel)}
+                        className="flex items-center gap-2 min-h-[40px] px-2.5 rounded-xl border border-slate-800 bg-[#050816] hover:border-[#00E5FF]/50 text-left text-xs text-slate-200 transition-colors min-w-0"
+                      >
+                        <RelIcon className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{rel.shortTitle}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800">
               <div className="flex items-center gap-2">

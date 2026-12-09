@@ -56,6 +56,29 @@ import {
   type GlossaryTranslationResult,
   type InkCoverageMetrics,
 } from './pdfEngineV43';
+import {
+  applyDarkModeInvertToRgba,
+  applyOrderedBayerDitherRgba,
+  buildStandaloneHtmlFromPages,
+  estimateSkewAngleDegFromRgba,
+  type DarkModePalette,
+} from './pdfEngineV50';
+import {
+  auditScreenReaderReadingOrder,
+  extractAcademicCitationsFromText,
+  extractInvoiceReceiptStructuredData,
+  type CitationHarvestReport,
+  type ExtractedInvoiceData,
+  type ReadingOrderAuditReport,
+} from './pdfEngineV51';
+import {
+  auditKeywordsAcrossPages,
+  cleanAndReflowExtractedPdfText,
+  detectHeadingsFromSpatialLines,
+  type CleanedPlainTextResult,
+  type DetectedHeadingCandidate,
+  type KeywordAuditReport,
+} from './pdfEngineV52';
 import { packFilesToZip, type ZipFileEntry } from './zipUtils';
 
 export { packFilesToZip, type ZipFileEntry };
@@ -2061,6 +2084,387 @@ export async function classifyAndTagLoadedPdf(
     taggedBytes,
   };
 }
+
+/* ============================================================================
+ * PART 5 (v5.0.0) BROWSER-SIDE WRAPPERS (TOOLS 3, 10, 13, 14)
+ * ========================================================================== */
+
+/**
+ * Part 5 Tool 3: Renders PDF pages locally and applies OLED Dark-Mode Night inversion.
+ */
+export async function convertPdfToDarkMode(
+  buffer: Uint8Array,
+  options?: { mode?: DarkModePalette; scale?: number; quality?: number }
+): Promise<{ bytes: Uint8Array; pageCount: number; mode: DarkModePalette }> {
+  const mode = options?.mode ?? 'obsidian';
+  const scale = Math.min(2.0, Math.max(1.0, options?.scale ?? 1.45));
+  const quality = Math.min(0.94, Math.max(0.55, options?.quality ?? 0.85));
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcLib.getPages();
+    const canvas = document.createElement('canvas');
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      applyDarkModeInvertToRgba(frame.data, mode);
+      ctx.putImageData(frame, 0, 0);
+
+      const jpgBytes = await canvasToUint8Array(canvas, 'image/jpeg', quality);
+      const embedded = await outPdf.embedJpg(jpgBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const p = outPdf.addPage([dim.width, dim.height]);
+      p.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const bytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    return { bytes, pageCount: pdfJsDoc.numPages, mode };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Part 5 Tool 10: Extracts spatial text and produces a standalone single-file HTML webpage.
+ */
+export async function convertPdfToStandaloneHtml(
+  buffer: Uint8Array,
+  title: string,
+  options?: { theme?: 'light' | 'obsidian' }
+): Promise<{ html: string; pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const html = buildStandaloneHtmlFromPages(
+    title,
+    extracted.pages.map((p) => ({ pageNumber: p.pageNumber, lines: p.lines })),
+    options
+  );
+  return { html, pageCount: extracted.pageCount };
+}
+
+/**
+ * Part 5 Tool 13: Renders PDF pages to monochrome ordered Bayer 4x4 halftoned B&W archival PDF.
+ */
+export async function convertPdfToMonochromeDithered(
+  buffer: Uint8Array,
+  options?: { scale?: number; contrastBoost?: number }
+): Promise<{ bytes: Uint8Array; pageCount: number; avgBlackPercent: number }> {
+  const scale = Math.min(2.0, Math.max(1.0, options?.scale ?? 1.45));
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcLib.getPages();
+    const canvas = document.createElement('canvas');
+    let sumBlack = 0;
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvas, viewport: vp }).promise;
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const st = applyOrderedBayerDitherRgba(frame.data, canvas.width, canvas.height, {
+        contrastBoost: options?.contrastBoost ?? 1.15,
+      });
+      sumBlack += st.blackPixelPercent;
+      ctx.putImageData(frame, 0, 0);
+
+      const pngBytes = await canvasToUint8Array(canvas, 'image/png');
+      const embedded = await outPdf.embedPng(pngBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const p = outPdf.addPage([dim.width, dim.height]);
+      p.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const bytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    return {
+      bytes,
+      pageCount: pdfJsDoc.numPages,
+      avgBlackPercent: Number((sumBlack / Math.max(1, pdfJsDoc.numPages)).toFixed(2)),
+    };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/**
+ * Part 5 Tool 14: Detects per-page scan tilt angle (-8..+8 deg) via projection profile variance
+ * and rotates each page upright onto a clean white canvas.
+ */
+export async function autoDeskewPdfPages(
+  buffer: Uint8Array,
+  options?: { scale?: number; manualOverrideDeg?: number | null }
+): Promise<{
+  bytes: Uint8Array;
+  pageCount: number;
+  detectedAngles: Array<{ pageNumber: number; angleDeg: number }>;
+}> {
+  const scale = Math.min(2.0, Math.max(1.1, options?.scale ?? 1.5));
+  const pdfjsLib = await loadPdfJs();
+  const loadingTask = pdfjsLib.getDocument({ data: cloneUint8Array(buffer) });
+  const pdfJsDoc = await loadingTask.promise;
+
+  try {
+    const srcLib = await PDFDocument.load(buffer, { updateMetadata: false });
+    const outPdf = await PDFDocument.create();
+    const origPages = srcLib.getPages();
+    const srcCanvas = document.createElement('canvas');
+    const dstCanvas = document.createElement('canvas');
+    const detectedAngles: Array<{ pageNumber: number; angleDeg: number }> = [];
+
+    for (let i = 0; i < pdfJsDoc.numPages; i += 1) {
+      const page = await pdfJsDoc.getPage(i + 1);
+      const vp = page.getViewport({ scale });
+      srcCanvas.width = Math.max(1, Math.floor(vp.width));
+      srcCanvas.height = Math.max(1, Math.floor(vp.height));
+
+      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      if (!sctx) throw new Error('Canvas 2D context is unavailable.');
+      sctx.fillStyle = '#ffffff';
+      sctx.fillRect(0, 0, srcCanvas.width, srcCanvas.height);
+      await page.render({ canvas: srcCanvas, viewport: vp }).promise;
+
+      const frame = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+      const angleDeg =
+        options?.manualOverrideDeg !== undefined && options.manualOverrideDeg !== null
+          ? options.manualOverrideDeg
+          : estimateSkewAngleDegFromRgba(frame.data, srcCanvas.width, srcCanvas.height);
+      detectedAngles.push({ pageNumber: i + 1, angleDeg });
+
+      dstCanvas.width = srcCanvas.width;
+      dstCanvas.height = srcCanvas.height;
+      const dctx = dstCanvas.getContext('2d');
+      if (!dctx) throw new Error('Canvas 2D context is unavailable.');
+      dctx.fillStyle = '#ffffff';
+      dctx.fillRect(0, 0, dstCanvas.width, dstCanvas.height);
+      dctx.save();
+      dctx.translate(dstCanvas.width / 2, dstCanvas.height / 2);
+      dctx.rotate((angleDeg * Math.PI) / 180);
+      dctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+      dctx.restore();
+
+      const jpgBytes = await canvasToUint8Array(dstCanvas, 'image/jpeg', 0.9);
+      const embedded = await outPdf.embedJpg(jpgBytes);
+      const dim = origPages[i]?.getSize() ?? { width: 595.28, height: 841.89 };
+      const p = outPdf.addPage([dim.width, dim.height]);
+      p.drawImage(embedded, { x: 0, y: 0, width: dim.width, height: dim.height });
+    }
+
+    const bytes = await outPdf.save({ useObjectStreams: true, addDefaultPage: false });
+    return { bytes, pageCount: pdfJsDoc.numPages, detectedAngles };
+  } finally {
+    await loadingTask.destroy();
+  }
+}
+
+/* ============================================================================
+ * PART 6 (v5.1.0) BROWSER-SIDE WRAPPERS (TOOLS 12, 13, 14)
+ * ========================================================================== */
+
+/**
+ * Part 6 Tool 12: Extracts spatial text items via pdfjs-dist and audits screen-reader reading order
+ * & alt-text structure offline.
+ */
+export async function auditLoadedPdfReadingOrder(
+  buffer: Uint8Array
+): Promise<ReadingOrderAuditReport> {
+  const extracted = await extractPdfSpatialText(buffer);
+  return auditScreenReaderReadingOrder(
+    buffer,
+    extracted.pages.map((p) => ({
+      pageNumber: p.pageNumber,
+      width: p.width,
+      items: p.items.map((it) => ({ x: it.x, y: it.y, text: it.text })),
+    }))
+  );
+}
+
+/**
+ * Part 6 Tool 13: Extracts text via pdfjs-dist and harvests DOIs, arXiv IDs, ISBNs, and numbered
+ * references into BibTeX (.bib) and RIS (.ris) offline.
+ */
+export async function extractCitationsFromLoadedPdf(
+  buffer: Uint8Array
+): Promise<CitationHarvestReport & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const report = extractAcademicCitationsFromText(extracted.fullText);
+  return { ...report, pageCount: extracted.pageCount };
+}
+
+/**
+ * Part 6 Tool 14: Extracts text via pdfjs-dist and harvests Invoice #, Date, GSTIN, PAN, and
+ * currency totals into JSON and RFC-4180 CSV offline.
+ */
+export async function extractInvoiceDataFromLoadedPdf(
+  buffer: Uint8Array
+): Promise<ExtractedInvoiceData & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const data = extractInvoiceReceiptStructuredData(extracted.fullText);
+  return { ...data, pageCount: extracted.pageCount };
+}
+
+/* ============================================================================
+ * PART 7 (v5.2.0) BROWSER-SIDE WRAPPERS (TOOLS 6, 7, 11)
+ * ========================================================================== */
+
+/**
+ * Part 7 Tool 6: Extracts per-page text via pdfjs-dist and runs smart de-hyphenation,
+ * repeated header/footer removal, and paragraph reflow offline.
+ */
+export async function extractCleanPlainTextFromLoadedPdf(
+  buffer: Uint8Array,
+  options?: { dehyphenate?: boolean; stripRepeatedHeaders?: boolean; reflowParagraphs?: boolean }
+): Promise<CleanedPlainTextResult & { pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const result = cleanAndReflowExtractedPdfText(
+    extracted.pages.map((p) => p.text),
+    options
+  );
+  return { ...result, pageCount: extracted.pageCount };
+}
+
+/**
+ * Part 7 Tool 7: Audits custom keywords/regex across loaded PDF pages and optionally burns
+ * ISO 32000 /Highlight annotations onto matching text bounding boxes.
+ */
+export async function auditAndHighlightKeywordsInLoadedPdf(
+  buffer: Uint8Array,
+  patterns: string[],
+  options?: { useRegex?: boolean; caseSensitive?: boolean; burnHighlights?: boolean }
+): Promise<{
+  report: KeywordAuditReport;
+  highlightedBytes: Uint8Array | null;
+  highlightsAdded: number;
+  pageCount: number;
+}> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const report = auditKeywordsAcrossPages(
+    extracted.pages.map((p) => ({ pageNumber: p.pageNumber, text: p.text })),
+    patterns,
+    options
+  );
+
+  if (!options?.burnHighlights || report.totalMatches === 0) {
+    return {
+      report,
+      highlightedBytes: null,
+      highlightsAdded: 0,
+      pageCount: extracted.pageCount,
+    };
+  }
+
+  const flags = options?.caseSensitive ? '' : 'i';
+  const compiled = patterns
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => ({
+      raw: p,
+      re: options?.useRegex
+        ? new RegExp(p, flags)
+        : new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags),
+    }));
+
+  const specs: PdfAnnotationSpec[] = [];
+  const seen = new Set<string>();
+  for (const page of extracted.pages) {
+    for (const item of page.items) {
+      for (const pat of compiled) {
+        if (!pat.re.test(item.text)) continue;
+        const key = `${page.pageNumber}:${Math.round(item.x)}:${Math.round(item.y)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        specs.push({
+          subtype: 'Highlight',
+          pageNumber: page.pageNumber,
+          x: Math.max(8, item.x - 2),
+          y: Math.max(8, item.y - 2),
+          width: Math.max(42, Math.min(page.width - item.x - 10, item.width + 6)),
+          height: Math.max(12, item.height * 1.15),
+          colorHex: '#22d3ee',
+          author: 'PocketPDF Keyword Auditor',
+          contents: `Matched pattern: ${pat.raw}`,
+        });
+        break;
+      }
+    }
+  }
+
+  if (specs.length === 0) {
+    return {
+      report,
+      highlightedBytes: null,
+      highlightsAdded: 0,
+      pageCount: extracted.pageCount,
+    };
+  }
+  const annotated = await addRealPdfAnnotations(buffer, specs);
+  return {
+    report,
+    highlightedBytes: annotated.bytes,
+    highlightsAdded: annotated.addedCount,
+    pageCount: extracted.pageCount,
+  };
+}
+
+/**
+ * Part 7 Tool 11: Scans spatial font sizes across loaded PDF pages to infer bookmark headings.
+ */
+export async function detectHeadingsFromLoadedPdf(
+  buffer: Uint8Array,
+  minFontSizePt = 13.5
+): Promise<{ candidates: DetectedHeadingCandidate[]; pageCount: number }> {
+  const extracted = await extractPdfSpatialText(buffer);
+  const candidates = detectHeadingsFromSpatialLines(
+    extracted.pages.map((p) => ({ pageNumber: p.pageNumber, lines: p.lines })),
+    minFontSizePt
+  );
+  return { candidates, pageCount: extracted.pageCount };
+}
+
+/* ============================================================================
+ * PART 8 (v5.3.0) BROWSER-SIDE WRAPPER (TOOL 5: CONTRACT REDLINE DIFF)
+ * ========================================================================== */
+
+/**
+ * Part 8 Tool 5: Extracts plain text from Draft & Revised PDFs via pdfjs-dist so the
+ * Contract Redline Diff engine can compare clauses and emit an Amendment Report PDF offline.
+ */
+export async function extractTwoPdfsTextForRedline(
+  draftBytes: Uint8Array,
+  revisedBytes: Uint8Array
+): Promise<{ draftText: string; revisedText: string }> {
+  const [a, b] = await Promise.all([
+    extractPdfSpatialText(draftBytes),
+    extractPdfSpatialText(revisedBytes),
+  ]);
+  return { draftText: a.fullText, revisedText: b.fullText };
+}
+
 
 
 

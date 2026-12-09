@@ -1,3 +1,5 @@
+import type { PipelineStep } from './pipeline';
+
 export interface UsageHistoryEntry {
   featureId: string;
   timestamp: number;
@@ -17,24 +19,45 @@ export interface LastTaskState {
   timestamp: number;
 }
 
+export interface SavedPipelineTemplate {
+  id: string;
+  name: string;
+  steps: PipelineStep[];
+  createdAt: number;
+}
+
+export interface UiPreferences {
+  reducedMotion: boolean;
+  compactDensity: boolean;
+}
+
 export interface PersonalizationState {
   version: number;
   favorites: string[];
   pinned: string[];
   recentIds: string[];
+  recentSearches: string[];
   usageCounts: Record<string, number>;
   history: UsageHistoryEntry[];
   collections: CustomCollection[];
+  savedPipelines: SavedPipelineTemplate[];
+  preferences: UiPreferences;
   lastTask: LastTaskState | null;
 }
 
 export const PERSONALIZATION_STORAGE_KEY = 'pocketpdf.personalization.v1';
+
+export const DEFAULT_UI_PREFERENCES: UiPreferences = {
+  reducedMotion: false,
+  compactDensity: false,
+};
 
 export const DEFAULT_PERSONALIZATION_STATE: PersonalizationState = {
   version: 1,
   favorites: ['merge', 'targetCompress', 'piiRedactor', 'pdfSecurity'],
   pinned: ['merge', 'targetCompress', 'visualSign'],
   recentIds: [],
+  recentSearches: [],
   usageCounts: {},
   history: [],
   collections: [
@@ -51,6 +74,8 @@ export const DEFAULT_PERSONALIZATION_STATE: PersonalizationState = {
       createdAt: 1700000001000,
     },
   ],
+  savedPipelines: [],
+  preferences: { ...DEFAULT_UI_PREFERENCES },
   lastTask: null,
 };
 
@@ -60,12 +85,15 @@ export function createInitialPersonalizationState(): PersonalizationState {
     favorites: [...DEFAULT_PERSONALIZATION_STATE.favorites],
     pinned: [...DEFAULT_PERSONALIZATION_STATE.pinned],
     recentIds: [],
+    recentSearches: [],
     usageCounts: {},
     history: [],
     collections: DEFAULT_PERSONALIZATION_STATE.collections.map((c) => ({
       ...c,
       featureIds: [...c.featureIds],
     })),
+    savedPipelines: [],
+    preferences: { ...DEFAULT_UI_PREFERENCES },
     lastTask: null,
   };
 }
@@ -77,7 +105,13 @@ export function sanitizePersonalizationState(raw: unknown): PersonalizationState
 
   const strArray = (val: unknown, fallback: string[], limit = 60): string[] =>
     Array.isArray(val)
-      ? Array.from(new Set(val.filter((x): x is string => typeof x === 'string' && x.length > 0))).slice(0, limit)
+      ? Array.from(
+          new Set(
+            val
+              .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+              .map((x) => x.trim())
+          )
+        ).slice(0, limit)
       : fallback;
 
   const usageCounts: Record<string, number> = {};
@@ -119,6 +153,30 @@ export function sanitizePersonalizationState(raw: unknown): PersonalizationState
         .slice(0, 20)
     : base.collections;
 
+  const savedPipelines: SavedPipelineTemplate[] = Array.isArray(obj.savedPipelines)
+    ? obj.savedPipelines
+        .filter(
+          (p): p is SavedPipelineTemplate =>
+            Boolean(p) &&
+            typeof p.id === 'string' &&
+            typeof p.name === 'string' &&
+            Array.isArray(p.steps) &&
+            p.steps.length > 0
+        )
+        .map((p) => ({
+          id: p.id,
+          name: p.name.trim().slice(0, 56) || 'Saved Workflow',
+          steps: p.steps.slice(0, 24),
+          createdAt: typeof p.createdAt === 'number' ? p.createdAt : Date.now(),
+        }))
+        .slice(0, 16)
+    : [];
+
+  const preferences: UiPreferences = {
+    reducedMotion: Boolean(obj.preferences?.reducedMotion),
+    compactDensity: Boolean(obj.preferences?.compactDensity),
+  };
+
   const lastTask =
     obj.lastTask &&
     typeof obj.lastTask.featureId === 'string' &&
@@ -132,9 +190,12 @@ export function sanitizePersonalizationState(raw: unknown): PersonalizationState
     favorites: strArray(obj.favorites, base.favorites, 80),
     pinned: strArray(obj.pinned, base.pinned, 12),
     recentIds: strArray(obj.recentIds, [], 25),
+    recentSearches: strArray(obj.recentSearches, [], 8),
     usageCounts,
     history,
     collections,
+    savedPipelines,
+    preferences,
     lastTask,
   };
 }
@@ -181,6 +242,73 @@ export function recordFeatureUsageState(
     usageCounts: nextCounts,
     history: nextHistory,
     lastTask: { featureId, label, timestamp: now },
+  };
+}
+
+export function recordSearchQueryState(
+  state: PersonalizationState,
+  query: string
+): PersonalizationState {
+  const clean = query.trim().slice(0, 64);
+  if (clean.length < 2) return state;
+  const lower = clean.toLowerCase();
+  const next = [
+    clean,
+    ...state.recentSearches.filter((item) => item.toLowerCase() !== lower),
+  ].slice(0, 8);
+  return {
+    ...state,
+    recentSearches: next,
+  };
+}
+
+export function clearSearchHistoryState(state: PersonalizationState): PersonalizationState {
+  return {
+    ...state,
+    recentSearches: [],
+  };
+}
+
+export function savePipelineTemplateState(
+  state: PersonalizationState,
+  name: string,
+  steps: PipelineStep[],
+  now = Date.now()
+): PersonalizationState {
+  const clean = name.trim().slice(0, 56);
+  if (!clean || steps.length === 0) return state;
+  const template: SavedPipelineTemplate = {
+    id: `tpl-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    name: clean,
+    steps: steps.map((s) => ({ ...s })),
+    createdAt: now,
+  };
+  return {
+    ...state,
+    savedPipelines: [template, ...state.savedPipelines].slice(0, 16),
+  };
+}
+
+export function deletePipelineTemplateState(
+  state: PersonalizationState,
+  templateId: string
+): PersonalizationState {
+  return {
+    ...state,
+    savedPipelines: state.savedPipelines.filter((tpl) => tpl.id !== templateId),
+  };
+}
+
+export function updateUiPreferencesState(
+  state: PersonalizationState,
+  patch: Partial<UiPreferences>
+): PersonalizationState {
+  return {
+    ...state,
+    preferences: {
+      ...state.preferences,
+      ...patch,
+    },
   };
 }
 
